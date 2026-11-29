@@ -1,3 +1,4 @@
+import { SUPABASE_KEY, SUPABASE_URL } from '@/lib/supabase/env';
 import { createClient } from '@supabase/supabase-js';
 
 // 外部カレンダー（Google・iPhone）向けの購読フィード（.ics）
@@ -12,7 +13,7 @@ function nextDay(date: string) { const [y, m, d] = date.split('-').map(Number); 
 
 export async function GET(_req: Request, { params }: { params: { token: string } }) {
   const token = params.token.replace(/\.ics$/, '');
-  const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
+  const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
   const { data, error } = await sb.rpc('calendar_feed', { p_token: token });
   if (error) return new Response('error', { status: 500 });
   const rows = (data || []) as Row[];
