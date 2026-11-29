@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { supabase } from '@/lib/supabase/client';
+import { keyKind, projectHost } from '@/lib/supabase/env';
 import { loadData, signInWithDiscord } from '@/lib/load';
 import type { Circle, Data } from '@/lib/types';
 import {
@@ -72,7 +73,23 @@ export default function App() {
 
   if (userId === undefined) return <div className="loading">読み込み中…</div>;
   if (userId === null) return <Login />;
-  if (!data || !ctx) return <div className="loading">{loadErr ? `読み込めませんでした：${loadErr}` : '読み込み中…'}</div>;
+  const ctx0SignOut = async () => { await supabase().auth.signOut(); setUserId(null); };
+  if (!data || !ctx) {
+    if (!loadErr) return <div className="loading">読み込み中…</div>;
+    return (
+      <div className="login"><div className="login-inner wrap">
+        <section className="panel">
+          <h2>読み込めませんでした</h2>
+          <div className="warn">{loadErr}</div>
+          <p className="hint">管理者向けの確認情報<br />接続先：{projectHost()}<br />キーの種類：{keyKind()}<br />表示日時：{fmtDT(new Date())}</p>
+          <div className="row">
+            <button className="btn primary" onClick={() => reload()}>もう一度読み込む</button>
+            <button className="btn" onClick={ctx0SignOut}>ログアウト</button>
+          </div>
+        </section>
+      </div></div>
+    );
+  }
 
   const mine = myCircles(data);
   let view = ui.view;
