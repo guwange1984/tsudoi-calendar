@@ -1,0 +1,340 @@
+'use client';
+import { useEffect, useState } from 'react';
+import { supabase } from '@/lib/supabase/client';
+import type { EventRow } from '@/lib/types';
+import {
+  REACTIONS, REPEAT, at, busyOf, canManage, circleVar, clashText, clashes, errMsg, feePer, fmt, gcalUrl, hm, isFull,
+  iso, left, myStatus, nameOf, off, parse, responsesOf, rsvpClosed, tm, waitlist, yen, yesCount,
+} from '@/lib/util';
+import { ArmButton, Avatar, useApp } from './ctx';
+import { TimeSelect } from './Calendar';
+
+type Extra = {
+  reactions: { user_id: string; emoji: string }[];
+  comments: { id: string; user_id: string; body: string; created_at: string }[];
+  payments: { user_id: string }[];
+};
+
+export function EventModal({ id }: { id: string }) {
+  const { data, reload, toast, open, close } = useApp();
+  const e = data.events.find(x => x.id === id);
+  const [extra, setExtra] = useState<Extra>({ reactions: [], comments: [], payments: [] });
+  const [comment, setComment] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function loadExtra() {
+    const sb = supabase();
+    const [r, c, p] = await Promise.all([
+      sb.from('event_reactions').select('user_id,emoji').eq('event_id', id),
+      sb.from('event_comments').select('id,user_id,body,created_at').eq('event_id', id).order('created_at'),
+      sb.from('event_payments').select('user_id').eq('event_id', id),
+    ]);
+    setExtra({ reactions: r.data || [], comments: c.data || [], payments: p.data || [] });
+  }
+  useEffect(() => { loadExtra(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!e) return <p className="muted">この予定は削除されました。</p>;
+  const c = data.circles.find(x => x.id === e.circle_id)!;
+  const mv = myStatus(data, e.id);
+  const mgr = canManage(data, e);
+  const closed = rsvpClosed(e);
+  const full = isFull(data, e);
+  const yes = yesCount(data, e.id);
+  const wl = waitlist(data, e.id);
+  const rs = responsesOf(data, e.id);
+  const group = (s: string) => rs.filter(r => r.status === s).map(r => nameOf(data, r.user_id));
+  const noans = data.members.filter(m => m.circle_id === c.id && !rs.some(r => r.user_id === m.user_id)).map(m => nameOf(data, m.user_id));
+  const cl = clashes({ date: e.date, start: e.start_time, end: e.end_time }, busyOf(data), e.id);
+  const per = feePer(data, e);
+  const yesList = rs.filter(r => r.status === 'yes').map(r => r.user_id);
+  const paid = new Set(extra.payments.map(p => p.user_id));
+  const series = e.series_id ? data.events.filter(x => x.series_id === e.series_id && x.date >= e.date).length : 0;
+  const lock = closed && !mgr;
+
+  async function rsvp(v: 'yes' | 'maybe' | 'no') {
+    if (busy) return;
+    setBusy(true);
+    const next = mv === v || (v === 'yes' && mv === 'wait') ? null : v;
+    const { data: res, error } = await supabase().rpc('set_rsvp', { p_event: id, p_status: next });
+    setBusy(false);
+    if (error) return toast(errMsg(error));
+    if (res === 'wait' && mv !== 'wait') toast('満員のため、キャンセル待ちで登録しました');
+    await reload();
+  }
+  async function react(emoji: string) {
+    const sb = supabase();
+    const mine = extra.reactions.some(r => r.emoji === emoji && r.user_id === data.meId);
+    const { error } = mine
+      ? await sb.from('event_reactions').delete().match({ event_id: id, user_id: data.meId, emoji })
+      : await sb.from('event_reactions').insert({ event_id: id, user_id: data.meId, emoji });
+    if (error) toast(errMsg(error));
+    loadExtra();
+  }
+  async function sendComment(ev: React.FormEvent) {
+    ev.preventDefault();
+    const body = comment.trim();
+    if (!body) return;
+    const { error } = await supabase().from('event_comments').insert({ event_id: id, user_id: data.meId, body });
+    if (error) return toast(errMsg(error));
+    setComment('');
+    loadExtra();
+  }
+  async function togglePaid(u: string) {
+    const sb = supabase();
+    const { error } = paid.has(u)
+      ? await sb.from('event_payments').delete().match({ event_id: id, user_id: u })
+      : await sb.from('event_payments').insert({ event_id: id, user_id: u });
+    if (error) toast(errMsg(error));
+    loadExtra();
+  }
+  async function del(all: boolean) {
+    const sb = supabase();
+    const q = all && e!.series_id
+      ? sb.from('events').delete().eq('series_id', e!.series_id).gte('date', e!.date)
+      : sb.from('events').delete().eq('id', id);
+    const { error } = await q;
+    if (error) return toast(errMsg(error));
+    close();
+    await reload();
+    toast(all ? '以降の繰り返しをすべて削除しました' : '予定を削除しました');
+  }
+
+  return (
+    <>
+      <div className="mh">
+        <div className="badges">
+          <span className="badge fill" style={circleVar(c.color)}>{c.name}</span>
+          <span className="badge" style={circleVar(c.color)}>{e.type === 'vc' ? 'ボイスチャット' : 'イベント'}</span>
+          {e.repeat_label && <span className="badge" style={{ ['--cc' as string]: 'var(--line)' }}>🔁 {e.repeat_label}</span>}
+        </div>
+        <h2>{e.title}</h2>
+      </div>
+      <dl className="meta">
+        <dt>日時</dt><dd>{fmt(e.date)}　{tm(e.start_time, e.end_time)}</dd>
+        {e.place && <><dt>{e.type === 'vc' ? 'チャンネル' : '場所'}</dt><dd>{e.place}</dd></>}
+        {e.capacity && <><dt>定員</dt><dd>{yes}/{e.capacity}人{full ? '（満員）' : ''}{wl.length ? `・キャンセル待ち${wl.length}人` : ''}</dd></>}
+        {e.rsvp_by && <><dt>締め切り</dt><dd>{fmt(e.rsvp_by)}まで{closed ? '（締め切りました）' : `（${left(at(e.rsvp_by))}）`}</dd></>}
+        {per !== null && <><dt>会費</dt><dd>1人 {yen(per)}</dd></>}
+        <dt>作成</dt><dd>{nameOf(data, e.created_by)}</dd>
+      </dl>
+      {e.capacity && <div className={`capbar ${full ? 'full' : ''}`}><i style={{ width: `${Math.min(100, (yes / e.capacity) * 100)}%` }} /></div>}
+      {cl.length > 0 && <div className="warn">⚠ {mv === 'yes' ? 'この予定は' : '参加すると'}、{clashText(cl)}と時間が{mv === 'yes' ? '重なっています' : '重なります'}。</div>}
+      {e.description && <p className="desc">{e.description}</p>}
+
+      <section className="sec">
+        <h3>参加できますか？</h3>
+        {closed && <div className="note">出欠の締め切りを過ぎました。{mgr ? '管理者・作成者は変更できます。' : '変更したいときは作成者に連絡してください。'}</div>}
+        <div className="rsvp">
+          <button className={`yes ${mv === 'yes' ? 'on' : ''} ${mv === 'wait' ? 'wait' : ''}`} disabled={lock || busy} onClick={() => rsvp('yes')} aria-pressed={mv === 'yes' || mv === 'wait'}>
+            {mv === 'wait' ? <>キャンセル待ち<small>{wl.indexOf(data.meId) + 1}番目・押すと取り消し</small></>
+              : full && mv !== 'yes' ? <>キャンセル待ち<small>満員のため</small></> : '参加'}
+          </button>
+          <button className={`maybe ${mv === 'maybe' ? 'on' : ''}`} disabled={lock || busy} onClick={() => rsvp('maybe')} aria-pressed={mv === 'maybe'}>未定</button>
+          <button className={`no ${mv === 'no' ? 'on' : ''}`} disabled={lock || busy} onClick={() => rsvp('no')} aria-pressed={mv === 'no'}>不参加</button>
+        </div>
+        <div className="who-list">
+          <div><b style={{ color: 'var(--yes)' }}>参加 {yes}{e.capacity ? `/${e.capacity}` : ''}</b><span>{group('yes').join('、') || '-'}</span></div>
+          {wl.length > 0 && <div><b style={{ color: 'var(--wait)' }}>キャンセル待ち {wl.length}</b><span>{wl.map((u, i) => `${i + 1}. ${nameOf(data, u)}`).join('、')}</span></div>}
+          <div><b style={{ color: 'var(--maybe)' }}>未定 {group('maybe').length}</b><span>{group('maybe').join('、') || '-'}</span></div>
+          <div><b style={{ color: 'var(--no)' }}>不参加 {group('no').length}</b><span>{group('no').join('、') || '-'}</span></div>
+          <div><b className="muted">未回答 {noans.length}</b><span className="muted">{noans.join('、') || '-'}</span></div>
+        </div>
+        {e.capacity && <p className="muted" style={{ fontSize: 13, margin: 0 }}>参加の人が取り消すと、キャンセル待ちの1番目の人が自動で参加に繰り上がり、Discordにお知らせが流れます。</p>}
+      </section>
+
+      {e.fee_type !== 'none' && (
+        <section className="sec"><h3>会費</h3>
+          <div className="fee">
+            <div>
+              <span className="big">{per !== null ? `1人 ${yen(per)}` : '参加者が決まると計算されます'}</span>
+              {e.fee_type === 'split' && <div className="muted" style={{ fontSize: 13 }}>合計 {yen(e.fee_amount)} を参加 {yes}人で割り勘（10円単位で切り上げ）</div>}
+            </div>
+            {mv === 'yes' && <div>あなた：{paid.has(data.meId) ? <span className="st yes">支払い済み</span> : <span className="st todo">未払い</span>}</div>}
+            {mgr && yesList.length > 0 && (
+              <div className="paylist">
+                {yesList.map(u => <label key={u}><input type="checkbox" checked={paid.has(u)} onChange={() => togglePaid(u)} />{nameOf(data, u)}</label>)}
+              </div>
+            )}
+            {yesList.length > 0 && (
+              <div className="muted" style={{ fontSize: 13 }}>
+                支払い済み {yesList.filter(u => paid.has(u)).length}/{yesList.length}人
+                {per !== null && `（${yen(yesList.filter(u => paid.has(u)).length * per)} / ${yen(yesList.length * per)}）`}
+                {mgr && '・チェックは管理者と作成者だけが付けられます'}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      <section className="sec"><h3>リアクション</h3>
+        <div className="reacts">
+          {REACTIONS.map(r => {
+            const us = extra.reactions.filter(x => x.emoji === r).map(x => x.user_id);
+            return (
+              <button key={r} className={us.includes(data.meId) ? 'on' : ''} onClick={() => react(r)} title={us.map(u => nameOf(data, u)).join('、')}>
+                {r}{us.length > 0 && <span>{us.length}</span>}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="sec"><h3>コメント（{extra.comments.length}）</h3>
+        {extra.comments.map(m => (
+          <div className="cm" key={m.id}>
+            <Avatar p={data.profiles[m.user_id]} size={24} />
+            <div><small>{nameOf(data, m.user_id)}・{fmt(iso(new Date(m.created_at)))}</small><p>{m.body}</p></div>
+          </div>
+        ))}
+        <form className="row" style={{ flexWrap: 'nowrap' }} onSubmit={sendComment}>
+          <input type="text" id="cm-text" placeholder="コメントを書く" maxLength={200} style={{ flex: 1 }} value={comment} onChange={x => setComment(x.target.value)} />
+          <button className="btn">送信</button>
+        </form>
+      </section>
+
+      <div className="row">
+        <a className="btn sm" href={gcalUrl({ title: e.title, date: e.date, start: e.start_time, end: e.end_time, place: e.place, desc: e.description })} target="_blank" rel="noopener noreferrer">＋ Googleカレンダーに追加</a>
+      </div>
+
+      {mgr && (
+        <div className="mf">
+          <span className="muted">{e.created_by === data.meId ? 'あなたが作成した予定です' : '管理者として編集できます'}</span>
+          <div className="row">
+            <button className="btn sm" onClick={() => open(<EventForm circleId={e.circle_id} edit={e} />)}>編集</button>
+            <ArmButton onConfirm={() => del(false)}>{series > 1 ? 'この回を削除' : '削除'}</ArmButton>
+            {series > 1 && <ArmButton onConfirm={() => del(true)}>以降{series}回を削除</ArmButton>}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function EventForm({ circleId, edit, date }: { circleId: string; edit?: EventRow; date?: string }) {
+  const { data, reload, toast, close, jump } = useApp();
+  const c = data.circles.find(x => x.id === circleId)!;
+  const [f, setF] = useState({
+    type: edit?.type || 'event',
+    title: edit?.title || '',
+    date: edit?.date || date || off(0),
+    start: edit ? hm(edit.start_time) : '19:00',
+    end: edit ? hm(edit.end_time) : '21:00',
+    place: edit?.place || '',
+    desc: edit?.description || '',
+    rep: '',
+    cnt: '4',
+    cap: edit?.capacity ? String(edit.capacity) : '',
+    rsvpBy: edit?.rsvp_by || '',
+    feeType: edit?.fee_type || 'none',
+    fee: edit?.fee_amount ? String(edit.fee_amount) : '',
+    syncSeries: true,
+  });
+  const [err, setErr] = useState('');
+  const [saving, setSaving] = useState(false);
+  const set = (k: keyof typeof f) => (v: string | boolean) => setF(s => ({ ...s, [k]: v }));
+  const laterInSeries = edit?.series_id ? data.events.filter(x => x.series_id === edit.series_id && x.date > edit.date).length : 0;
+  const cl = f.date ? clashes({ date: f.date, start: f.start || null, end: f.end || null }, busyOf(data), edit?.id) : [];
+  const advOpen = !!edit && (!!edit.capacity || !!edit.rsvp_by || edit.fee_type !== 'none');
+
+  async function submit(ev: React.FormEvent) {
+    ev.preventDefault();
+    if (saving) return;
+    const start = f.start || null;
+    const end = start ? f.end || null : null;
+    if (start && end && end <= start) return setErr('終了時刻は開始時刻より後にしてください。');
+    if (f.rsvpBy && f.rsvpBy > f.date) return setErr('出欠の締め切りは、予定の日より前にしてください。');
+    const cap = parseInt(f.cap, 10);
+    const fee = parseInt(f.fee, 10);
+    const feeType = f.feeType !== 'none' && fee > 0 ? f.feeType : 'none';
+    const row = {
+      type: f.type, title: f.title.trim(), start_time: start, end_time: end, place: f.place.trim(), description: f.desc.trim(),
+      capacity: cap > 0 ? cap : null, fee_type: feeType, fee_amount: feeType === 'none' ? 0 : fee,
+    };
+    setSaving(true);
+    const sb = supabase();
+    let error;
+    if (edit) {
+      ({ error } = await sb.from('events').update({ ...row, date: f.date, rsvp_by: f.rsvpBy || null }).eq('id', edit.id));
+      if (!error && laterInSeries && f.syncSeries) {
+        ({ error } = await sb.from('events').update(row).eq('series_id', edit.series_id!).gt('date', edit.date));
+      }
+    } else {
+      const n = f.rep ? parseInt(f.cnt, 10) : 1;
+      const sid = f.rep ? crypto.randomUUID() : null;
+      const rows = Array.from({ length: n }, (_, k) => {
+        const d = parse(f.date);
+        if (f.rep === 'monthly') d.setMonth(d.getMonth() + k);
+        else if (f.rep) d.setDate(d.getDate() + REPEAT[f.rep][1] * k);
+        let rb: string | null = f.rsvpBy || null;
+        if (rb && k) { const shift = Math.round((d.getTime() - parse(f.date).getTime()) / 864e5); const r = parse(rb); r.setDate(r.getDate() + shift); rb = iso(r); }
+        return { ...row, circle_id: circleId, created_by: data.meId, date: iso(d), rsvp_by: rb, series_id: sid, series_index: k, repeat_label: f.rep ? REPEAT[f.rep][0] : '' };
+      });
+      ({ error } = await sb.from('events').insert(rows));
+    }
+    setSaving(false);
+    if (error) return setErr(errMsg(error));
+    jump(f.date);
+    close();
+    await reload();
+    toast(edit ? '予定を保存しました' : f.rep ? `${f.cnt}回分の予定を作成しました` : '予定を作成しました');
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <div className="mh"><h2>{edit ? '予定を編集' : '予定を作る'}</h2><span className="muted">{c.name}のカレンダーに追加されます</span></div>
+      <div className="seg" role="radiogroup" aria-label="種類">
+        <label><input type="radio" name="ty" checked={f.type === 'event'} onChange={() => set('type')('event')} /><span>イベント</span></label>
+        <label><input type="radio" name="ty" checked={f.type === 'vc'} onChange={() => set('type')('vc')} /><span>ボイスチャット</span></label>
+      </div>
+      <label>タイトル<input type="text" id="f-title" required maxLength={40} autoFocus value={f.title} onChange={e => set('title')(e.target.value)} placeholder="例：ボドゲ定例会" /></label>
+      <div className="g3">
+        <label>日付<input type="date" id="f-date" required value={f.date} onChange={e => set('date')(e.target.value)} /></label>
+        <TimeSelect id="f-start" label="開始" value={f.start} onChange={set('start')} />
+        <TimeSelect id="f-end" label="終了" value={f.end} onChange={set('end')} />
+      </div>
+      {cl.length > 0 && <div className="warn">⚠ {clashText(cl)}と時間が重なっています。このまま保存することもできます。</div>}
+      {!edit && (
+        <div className="g2">
+          <label>繰り返し
+            <select id="f-rep" value={f.rep} onChange={e => set('rep')(e.target.value)}>
+              <option value="">しない</option><option value="weekly">毎週</option><option value="biweekly">隔週</option><option value="monthly">毎月（同じ日）</option>
+            </select>
+          </label>
+          <label>回数
+            <select id="f-cnt" value={f.cnt} onChange={e => set('cnt')(e.target.value)} disabled={!f.rep}>
+              {[2, 3, 4, 5, 6, 8, 10, 12].map(n => <option key={n}>{n}</option>)}
+            </select>
+          </label>
+        </div>
+      )}
+      <label>場所・VCチャンネル<input type="text" id="f-place" maxLength={60} value={f.place} onChange={e => set('place')(e.target.value)} placeholder="例：渋谷のカフェ ／ VC：#雑談" /></label>
+      <label>詳細<textarea id="f-desc" maxLength={500} value={f.desc} onChange={e => set('desc')(e.target.value)} placeholder="持ち物、初参加の方へのひとことなど" /></label>
+      <details className="adv" open={advOpen}>
+        <summary>定員・出欠の締め切り・会費</summary>
+        <div className="in">
+          <div className="g2">
+            <label>定員（空欄で制限なし）<input type="number" id="f-cap" min={1} max={500} inputMode="numeric" value={f.cap} onChange={e => set('cap')(e.target.value)} placeholder="例：8" /></label>
+            <label>出欠の締め切り<input type="date" id="f-rsvpby" value={f.rsvpBy} onChange={e => set('rsvpBy')(e.target.value)} /></label>
+          </div>
+          <div className="g2">
+            <label>会費
+              <select id="f-feetype" value={f.feeType} onChange={e => set('feeType')(e.target.value)}>
+                <option value="none">なし</option><option value="per">1人あたりの金額</option><option value="split">合計を参加者で割り勘</option>
+              </select>
+            </label>
+            <label>金額（円）<input type="number" id="f-fee" min={0} step={100} inputMode="numeric" value={f.fee} onChange={e => set('fee')(e.target.value)} placeholder="例：4000" /></label>
+          </div>
+          <p className="muted" style={{ margin: 0, fontSize: 12 }}>定員を超えて「参加」を押した人は、自動でキャンセル待ちになります。</p>
+        </div>
+      </details>
+      {laterInSeries > 0 && (
+        <label className="check"><input type="checkbox" checked={f.syncSeries} onChange={e => set('syncSeries')(e.target.checked)} />このあとの繰り返し（{laterInSeries}回）にも同じ変更を反映する（日付と締め切り以外）</label>
+      )}
+      <div className="err">{err}</div>
+      <div className="fa">
+        <button type="button" className="btn ghost" onClick={close}>キャンセル</button>
+        <button className="btn primary" disabled={saving}>{edit ? '保存する' : '作成する'}</button>
+      </div>
+    </form>
+  );
+}
