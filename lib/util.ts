@@ -1,0 +1,123 @@
+import type { Data, EventRow, Poll, Status } from './types';
+
+export const WD = ['日', '月', '火', '水', '木', '金', '土'];
+export const REACTIONS = ['👍', '🎉', '😂', '🙏', '👀', '🔥'];
+export const TIMES = Array.from({ length: 96 }, (_, i) => `${p2(Math.floor(i / 4))}:${p2((i % 4) * 15)}`);
+export const REPEAT: Record<string, [string, number]> = { weekly: ['毎週', 7], biweekly: ['隔週', 14], monthly: ['毎月', 0] };
+
+export function p2(n: number) { return String(n).padStart(2, '0'); }
+export function iso(d: Date) { return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; }
+export function today() { return iso(new Date()); }
+export function off(n: number) { const t = new Date(); t.setHours(0, 0, 0, 0); t.setDate(t.getDate() + n); return iso(t); }
+export function parse(s: string) { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); }
+export function fmt(s: string) { const d = parse(s); return `${d.getMonth() + 1}月${d.getDate()}日(${WD[d.getDay()]})`; }
+export function hm(t: string | null | undefined) { return t ? t.slice(0, 5) : ''; }
+export function tm(a: string | null, b: string | null) { return a ? (b ? `${hm(a)}–${hm(b)}` : `${hm(a)}〜`) : '終日'; }
+export function mins(t: string) { const [h, m] = t.split(':').map(Number); return h * 60 + m; }
+/** その日の時刻（時刻なしなら23:59）をローカル時刻の Date にする */
+export function at(d: string, t?: string | null) { const x = parse(d); if (t) { const [h, m] = t.split(':').map(Number); x.setHours(h, m); } else x.setHours(23, 59); return x; }
+export function fmtDT(x: Date) { return `${x.getMonth() + 1}月${x.getDate()}日(${WD[x.getDay()]}) ${p2(x.getHours())}:${p2(x.getMinutes())}`; }
+export function left(x: Date) {
+  const ms = x.getTime() - Date.now();
+  if (ms <= 0) return '締め切りました';
+  const h = Math.floor(ms / 36e5);
+  return h < 24 ? `あと${Math.max(h, 1)}時間` : `あと${Math.floor(h / 24)}日`;
+}
+export function yen(n: number) { return n.toLocaleString('ja-JP') + '円'; }
+export function circleVar(color: number) { return { ['--cc' as string]: `var(--c${color % 6})` } as React.CSSProperties; }
+export function firstName(name: string) { return name.split(' ')[0]; }
+
+/* ---------- 出欠 ---------- */
+export function responsesOf(data: Data, eventId: string) { return data.responses.filter(r => r.event_id === eventId); }
+export function myStatus(data: Data, eventId: string): Status | undefined {
+  return data.responses.find(r => r.event_id === eventId && r.user_id === data.meId)?.status;
+}
+export function yesCount(data: Data, eventId: string) { return responsesOf(data, eventId).filter(r => r.status === 'yes').length; }
+export function waitlist(data: Data, eventId: string) {
+  return responsesOf(data, eventId).filter(r => r.status === 'wait').sort((a, b) => a.updated_at.localeCompare(b.updated_at)).map(r => r.user_id);
+}
+export function isFull(data: Data, e: EventRow) { return !!e.capacity && yesCount(data, e.id) >= e.capacity; }
+export function rsvpClosed(e: EventRow) { return !!e.rsvp_by && new Date() > at(e.rsvp_by); }
+export function feePer(data: Data, e: EventRow): number | null {
+  if (e.fee_type === 'per') return e.fee_amount;
+  if (e.fee_type === 'split') { const n = yesCount(data, e.id); return n ? Math.ceil(e.fee_amount / n / 10) * 10 : null; }
+  return null;
+}
+
+/* ---------- 権限 ---------- */
+export function roleIn(data: Data, circleId: string, userId = data.meId) {
+  return data.members.find(m => m.circle_id === circleId && m.user_id === userId)?.role;
+}
+export function canManage(data: Data, x: { circle_id: string; created_by: string | null }) {
+  return x.created_by === data.meId || roleIn(data, x.circle_id) === 'admin';
+}
+export function myCircles(data: Data) {
+  const ids = new Set(data.members.filter(m => m.user_id === data.meId).map(m => m.circle_id));
+  return data.circles.filter(c => ids.has(c.id));
+}
+export function nameOf(data: Data, id: string | null | undefined) { return (id && data.profiles[id]?.display_name) || '(退会したメンバー)'; }
+
+/* ---------- 日程調整・投票 ---------- */
+export function pollPast(p: Poll) { return !!p.deadline && new Date() >= new Date(p.deadline); }
+export function votingClosed(p: Poll) { return p.kind === 'choice' ? p.closed || pollPast(p) : !!p.decided_option_id || pollPast(p); }
+export function answered(data: Data, p: Poll, userId = data.meId) { return data.votes.some(v => v.poll_id === p.id && v.user_id === userId); }
+export function optionsOf(data: Data, pollId: string) { return data.options.filter(o => o.poll_id === pollId).sort((a, b) => a.position - b.position); }
+
+/* ---------- 予定の重なり ---------- */
+export type Busy = { id: string; date: string; start: string | null; end: string | null; title: string; src: string };
+export function busyOf(data: Data): Busy[] {
+  const mine = new Set(myCircles(data).map(c => c.id));
+  const a: Busy[] = data.personal.map(p => ({ id: p.id, date: p.date, start: p.start_time, end: p.end_time, title: p.title, src: '自分の予定' }));
+  for (const e of data.events) {
+    if (mine.has(e.circle_id) && myStatus(data, e.id) === 'yes') {
+      a.push({ id: e.id, date: e.date, start: e.start_time, end: e.end_time, title: e.title, src: data.circles.find(c => c.id === e.circle_id)?.name || '' });
+    }
+  }
+  return a;
+}
+function span(start: string | null, end: string | null): [number, number] {
+  if (!start) return [0, 1440];
+  const s = mins(start);
+  let e = end ? mins(end) : s + 60;
+  if (e <= s) e = s + 15;
+  return [s, e];
+}
+export function clashes(x: { date: string; start: string | null; end: string | null }, busy: Busy[], exId?: string) {
+  const [s, e] = span(x.start, x.end);
+  return busy.filter(b => {
+    if (b.id === exId || b.date !== x.date) return false;
+    const [bs, be] = span(b.start, b.end);
+    return bs < e && s < be;
+  });
+}
+export function clashText(l: Busy[]) { return l.map(b => `「${b.title}」（${b.src}・${tm(b.start, b.end)}）`).join('、'); }
+
+/* ---------- Googleカレンダー追加リンク ---------- */
+export function gcalUrl(x: { title: string; date: string; start: string | null; end: string | null; place?: string; desc?: string }) {
+  const s = x.date.replace(/-/g, '');
+  let dates: string;
+  if (!x.start) { const n = parse(x.date); n.setDate(n.getDate() + 1); dates = `${s}/${iso(n).replace(/-/g, '')}`; }
+  else {
+    const [, em] = span(x.start, x.end);
+    let ed = x.date; let eh = Math.floor(em / 60);
+    if (eh >= 24) { eh -= 24; const n = parse(x.date); n.setDate(n.getDate() + 1); ed = iso(n); }
+    dates = `${s}T${hm(x.start).replace(':', '')}00/${ed.replace(/-/g, '')}T${p2(eh)}${p2(em % 60)}00`;
+  }
+  const q = new URLSearchParams({ action: 'TEMPLATE', text: x.title, dates, ctz: 'Asia/Tokyo' });
+  if (x.place) q.set('location', x.place);
+  if (x.desc) q.set('details', x.desc);
+  return `https://calendar.google.com/calendar/render?${q.toString()}`;
+}
+
+/* ---------- 招待 ---------- */
+export function inviteLink(code: string) {
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  return `${origin}/join/${code}`;
+}
+export function inviteMessage(circleName: string, code: string) {
+  return `📅「${circleName}」の予定カレンダーに招待します！\n下のリンクを押して、Discordでログインするだけで参加できます。\n${inviteLink(code)}`;
+}
+export function errMsg(e: unknown) {
+  const m = (e as { message?: string })?.message || String(e);
+  return m.replace(/^.*?ERROR:\s*/, '');
+}

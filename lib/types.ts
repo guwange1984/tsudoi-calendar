@@ -1,0 +1,100 @@
+export type Role = 'admin' | 'member';
+export type Status = 'yes' | 'maybe' | 'no' | 'wait';
+
+export type Profile = { id: string; display_name: string; avatar_url: string | null };
+
+export type Circle = {
+  id: string;
+  name: string;
+  color: number;
+  notify_channel: string;
+  notify_new_event: boolean;
+  notify_new_poll: boolean;
+  notify_day_before: boolean;
+  notify_hour_before: boolean;
+  notify_nudge: boolean;
+};
+
+export type Member = { circle_id: string; user_id: string; role: Role };
+
+export type CircleSecret = {
+  circle_id: string;
+  invite_code: string;
+  invite_exp_days: number;
+  invite_expires_at: string | null;
+  invite_max_uses: number;
+  invite_uses: number;
+  webhook_url: string | null;
+};
+
+export type EventRow = {
+  id: string;
+  circle_id: string;
+  type: 'event' | 'vc';
+  title: string;
+  date: string;
+  start_time: string | null;
+  end_time: string | null;
+  place: string;
+  description: string;
+  capacity: number | null;
+  rsvp_by: string | null;
+  fee_type: 'none' | 'per' | 'split';
+  fee_amount: number;
+  series_id: string | null;
+  series_index: number;
+  repeat_label: string;
+  created_by: string | null;
+};
+
+export type Response = { event_id: string; user_id: string; status: Status; updated_at: string };
+
+export type Poll = {
+  id: string;
+  circle_id: string;
+  kind: 'date' | 'choice';
+  title: string;
+  description: string;
+  multi: boolean;
+  deadline: string | null;
+  closed: boolean;
+  decided_option_id: string | null;
+  decided_event_id: string | null;
+  created_by: string | null;
+};
+
+export type PollOption = {
+  id: string;
+  poll_id: string;
+  position: number;
+  label: string | null;
+  date: string | null;
+  start_time: string | null;
+};
+
+export type Vote = { poll_id: string; option_id: string; user_id: string; value: 'o' | 't' | 'x' | 'pick' };
+
+export type Personal = {
+  id: string;
+  user_id: string;
+  title: string;
+  date: string;
+  start_time: string | null;
+  end_time: string | null;
+  memo: string;
+};
+
+export type Notification = { id: string; circle_id: string; body: string; created_at: string; sent_at: string | null };
+
+export type Data = {
+  meId: string;
+  profiles: Record<string, Profile>;
+  circles: Circle[];
+  members: Member[];
+  events: EventRow[];
+  responses: Response[];
+  polls: Poll[];
+  options: PollOption[];
+  votes: Vote[];
+  personal: Personal[];
+};
