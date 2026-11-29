@@ -16,9 +16,6 @@ export async function GET(_req: Request, { params }: { params: { token: string }
   const { data, error } = await sb.rpc('calendar_feed', { p_token: token });
   if (error) return new Response('error', { status: 500 });
   const rows = (data || []) as Row[];
-  if (!rows.length) {
-    // トークンが無効でも、存在するかどうかは知らせない
-  }
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
   const lines = [
     'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//tsudoi-calendar//JA', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',

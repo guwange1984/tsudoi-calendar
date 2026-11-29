@@ -1,0 +1,44 @@
+# つどいカレンダー
+
+Discordのサークル向け、会員制の予定共有カレンダーです。
+
+- Discordでログイン、招待リンクで参加（有効期限・回数制限つき）
+- 複数サークルの共有カレンダーと、本人だけが見られるマイカレンダー
+- 出欠（参加・未定・不参加）、定員とキャンセル待ち、締め切り、会費・割り勘
+- 日程調整（○△×）と投票、繰り返し予定、予定の重なり表示
+- Discordへのお知らせとリマインド、Google・iPhoneカレンダー連携
+
+## 使っているもの
+
+| 役割 | サービス |
+|---|---|
+| 画面 | Next.js（Vercel で公開） |
+| データベース・ログイン | Supabase（Discordログイン） |
+| お知らせ | Supabase の定期実行（pg_cron）から Discord の Webhook へ投稿 |
+
+誰が何を見られるかは、データベースの行単位のアクセス制御（RLS）で守っています。
+マイカレンダーの予定は本人以外は読めず、招待コードとWebhook URLは管理者だけが読めます。
+
+## セットアップ
+
+1. Supabase でプロジェクトを作り、SQL Editor で次の2つを順に実行する
+   - `supabase/migrations/0001_init.sql`
+   - `supabase/migrations/0002_discord_dispatch.sql`
+2. Discord Developer Portal でアプリを作り、OAuth2 の Redirect に
+   `https://<SupabaseのプロジェクトURL>/auth/v1/callback` を登録する
+3. Supabase の Authentication → Providers → Discord を有効にし、Client ID と Client Secret を入れる
+4. Supabase の Authentication → URL Configuration で
+   - Site URL：公開したサイトのURL（例 `https://tsudoi-calendar.vercel.app`）
+   - Redirect URLs：`https://<公開URL>/auth/callback`
+5. Vercel にこのリポジトリを読み込み、環境変数を設定する
+   - `NEXT_PUBLIC_SUPABASE_URL`
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+
+## 開発
+
+```bash
+npm install
+npm run dev
+```
+
+`.env.local` に上の2つの環境変数を書くと、手元で動かせます。
