@@ -1,13 +1,14 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
-import type { EventRow } from '@/lib/types';
+import type { Audience, EventRow } from '@/lib/types';
 import {
-  REACTIONS, REPEAT, at, busyOf, canManage, circleVar, clashText, clashes, errMsg, feePer, fmt, gcalUrl, hm, isFull,
+  AUDIENCE_ALL, REACTIONS, REPEAT, SLOTS, at, audienceOf, audienceText, audienceUsers, busyOf, slotFor, canManage, circleVar, clashText, clashes, errMsg, feePer, fmt, gcalUrl, hm, isFull,
   iso, left, myStatus, nameOf, off, parse, responsesOf, rsvpClosed, tm, waitlist, yen, yesCount,
 } from '@/lib/util';
 import { ArmButton, Avatar, useApp } from './ctx';
 import { TimeSelect } from './Calendar';
+import { AudiencePicker, LimitedBadge, audienceError, saveAudience } from './Audience';
 
 type Extra = {
   reactions: { user_id: string; emoji: string }[];
@@ -43,7 +44,7 @@ export function EventModal({ id }: { id: string }) {
   const wl = waitlist(data, e.id);
   const rs = responsesOf(data, e.id);
   const group = (s: string) => rs.filter(r => r.status === s).map(r => nameOf(data, r.user_id));
-  const noans = data.members.filter(m => m.circle_id === c.id && !rs.some(r => r.user_id === m.user_id)).map(m => nameOf(data, m.user_id));
+  const noans = audienceUsers(data, 'event', e).filter(u => !rs.some(r => r.user_id === u)).map(u => nameOf(data, u));
   const cl = clashes({ date: e.date, start: e.start_time, end: e.end_time }, busyOf(data), e.id);
   const per = feePer(data, e);
   const yesList = rs.filter(r => r.status === 'yes').map(r => r.user_id);
@@ -106,6 +107,7 @@ export function EventModal({ id }: { id: string }) {
           <span className="badge fill" style={circleVar(c.color)}>{c.name}</span>
           <span className="badge" style={circleVar(c.color)}>{e.type === 'vc' ? 'ボイスチャット' : 'イベント'}</span>
           {e.repeat_label && <span className="badge" style={{ ['--cc' as string]: 'var(--line)' }}>🔁 {e.repeat_label}</span>}
+          {!e.audience_all && <LimitedBadge />}
         </div>
         <h2>{e.title}</h2>
       </div>
@@ -115,6 +117,7 @@ export function EventModal({ id }: { id: string }) {
         {e.capacity && <><dt>定員</dt><dd>{yes}/{e.capacity}人{full ? '（満員）' : ''}{wl.length ? `・キャンセル待ち${wl.length}人` : ''}</dd></>}
         {e.rsvp_by && <><dt>締め切り</dt><dd>{fmt(e.rsvp_by)}まで{closed ? '（締め切りました）' : `（${left(at(e.rsvp_by))}）`}</dd></>}
         {per !== null && <><dt>会費</dt><dd>1人 {yen(per)}</dd></>}
+        {!e.audience_all && <><dt>見せる相手</dt><dd>{audienceText(data, 'event', e)}（{audienceUsers(data, 'event', e).length}人）</dd></>}
         <dt>作成</dt><dd>{nameOf(data, e.created_by)}</dd>
       </dl>
       {e.capacity && <div className={`capbar ${full ? 'full' : ''}`}><i style={{ width: `${Math.min(100, (yes / e.capacity) * 100)}%` }} /></div>}
@@ -229,9 +232,12 @@ export function EventForm({ circleId, edit, date }: { circleId: string; edit?: E
     fee: edit?.fee_amount ? String(edit.fee_amount) : '',
     syncSeries: true,
   });
+  const [aud, setAud] = useState<Audience>(edit ? audienceOf(data, 'event', edit) : { ...AUDIENCE_ALL });
   const [err, setErr] = useState('');
   const [saving, setSaving] = useState(false);
   const set = (k: keyof typeof f) => (v: string | boolean) => setF(s => ({ ...s, [k]: v }));
+  const pickSlot = (n: string) => { const sl = SLOTS.find(x => String(x.n) === n); if (sl) setF(s => ({ ...s, start: sl.start, end: sl.end })); };
+  const curSlot = slotFor(f.start || null, f.end || null);
   const laterInSeries = edit?.series_id ? data.events.filter(x => x.series_id === edit.series_id && x.date > edit.date).length : 0;
   const cl = f.date ? clashes({ date: f.date, start: f.start || null, end: f.end || null }, busyOf(data), edit?.id) : [];
   const advOpen = !!edit && (!!edit.capacity || !!edit.rsvp_by || edit.fee_type !== 'none');
@@ -243,21 +249,27 @@ export function EventForm({ circleId, edit, date }: { circleId: string; edit?: E
     const end = start ? f.end || null : null;
     if (start && end && end <= start) return setErr('終了時刻は開始時刻より後にしてください。');
     if (f.rsvpBy && f.rsvpBy > f.date) return setErr('出欠の締め切りは、予定の日より前にしてください。');
+    const aErr = audienceError(aud);
+    if (aErr) return setErr(aErr);
     const cap = parseInt(f.cap, 10);
     const fee = parseInt(f.fee, 10);
     const feeType = f.feeType !== 'none' && fee > 0 ? f.feeType : 'none';
     const row = {
       type: f.type, title: f.title.trim(), start_time: start, end_time: end, place: f.place.trim(), description: f.desc.trim(),
       capacity: cap > 0 ? cap : null, fee_type: feeType, fee_amount: feeType === 'none' ? 0 : fee,
+      slot: slotFor(start, end), audience_all: aud.all,
     };
     setSaving(true);
     const sb = supabase();
     let error;
     if (edit) {
-      ({ error } = await sb.from('events').update({ ...row, date: f.date, rsvp_by: f.rsvpBy || null }).eq('id', edit.id));
-      if (!error && laterInSeries && f.syncSeries) {
-        ({ error } = await sb.from('events').update(row).eq('series_id', edit.series_id!).gt('date', edit.date));
-      }
+      const later = laterInSeries && f.syncSeries ? data.events.filter(x => x.series_id === edit.series_id && x.date > edit.date).map(x => x.id) : [];
+      const ids = [edit.id, ...later];
+      // 絞るときは相手を先に保存し、全員に戻すときは予定を先に保存する（途中で編集者が見られなくならないように）
+      if (!aud.all) error = await saveAudience('event', ids, aud);
+      if (!error) ({ error } = await sb.from('events').update({ ...row, date: f.date, rsvp_by: f.rsvpBy || null }).eq('id', edit.id));
+      if (!error && later.length) ({ error } = await sb.from('events').update(row).in('id', later));
+      if (!error && aud.all) error = await saveAudience('event', ids, aud);
     } else {
       const n = f.rep ? parseInt(f.cnt, 10) : 1;
       const sid = f.rep ? crypto.randomUUID() : null;
@@ -269,7 +281,9 @@ export function EventForm({ circleId, edit, date }: { circleId: string; edit?: E
         if (rb && k) { const shift = Math.round((d.getTime() - parse(f.date).getTime()) / 864e5); const r = parse(rb); r.setDate(r.getDate() + shift); rb = iso(r); }
         return { ...row, circle_id: circleId, created_by: data.meId, date: iso(d), rsvp_by: rb, series_id: sid, series_index: k, repeat_label: f.rep ? REPEAT[f.rep][0] : '' };
       });
-      ({ error } = await sb.from('events').insert(rows));
+      const ins = await sb.from('events').insert(rows).select('id');
+      error = ins.error;
+      if (!error && !aud.all) error = await saveAudience('event', (ins.data || []).map((r: { id: string }) => r.id), aud);
     }
     setSaving(false);
     if (error) return setErr(errMsg(error));
@@ -292,6 +306,12 @@ export function EventForm({ circleId, edit, date }: { circleId: string; edit?: E
         <TimeSelect id="f-start" label="開始" value={f.start} onChange={set('start')} />
         <TimeSelect id="f-end" label="終了" value={f.end} onChange={set('end')} />
       </div>
+      <label>時間帯から選ぶ
+        <select id="f-slot" value={curSlot ? String(curSlot) : ''} onChange={e => pickSlot(e.target.value)}>
+          <option value="">{f.start ? '時間帯の外（上の時刻のまま）' : '選ばない'}</option>
+          {SLOTS.map(sl => <option key={sl.n} value={sl.n}>{sl.n === 6 ? '1–3時（深夜）' : sl.label}</option>)}
+        </select>
+      </label>
       {cl.length > 0 && <div className="warn">⚠ {clashText(cl)}と時間が重なっています。このまま保存することもできます。</div>}
       {!edit && (
         <div className="g2">
@@ -309,6 +329,7 @@ export function EventForm({ circleId, edit, date }: { circleId: string; edit?: E
       )}
       <label>場所・VCチャンネル<input type="text" id="f-place" maxLength={60} value={f.place} onChange={e => set('place')(e.target.value)} placeholder="例：渋谷のカフェ ／ VC：#雑談" /></label>
       <label>詳細<textarea id="f-desc" maxLength={500} value={f.desc} onChange={e => set('desc')(e.target.value)} placeholder="持ち物、初参加の方へのひとことなど" /></label>
+      <AudiencePicker data={data} circleId={circleId} value={aud} onChange={setAud} what="予定" />
       <details className="adv" open={advOpen}>
         <summary>定員・出欠の締め切り・会費</summary>
         <div className="in">

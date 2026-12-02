@@ -5,7 +5,7 @@ import { keyKind, projectHost } from '@/lib/supabase/env';
 import { loadData, signInWithDiscord } from '@/lib/load';
 import type { Circle, Data } from '@/lib/types';
 import {
-  answered, busyOf, circleVar, clashes, errMsg, fmtDT, isFull, myCircles, myStatus, off, optionsOf, parse, roleIn,
+  answered, busyOf, circleVar, clashes, optionWhen, errMsg, fmtDT, isFull, myCircles, myStatus, off, optionsOf, parse, roleIn,
   rsvpClosed, votingClosed, waitlist, yesCount,
 } from '@/lib/util';
 import { AppCtx, Avatar, useApp, type Ctx, type Tab, type View } from './ctx';
@@ -163,10 +163,12 @@ function pollCandidates(data: Data, polls: Data['polls'], withSub: boolean, open
   for (const p of polls.filter(x => x.kind === 'date' && !votingClosed(x))) {
     const c = data.circles.find(x => x.id === p.circle_id)!;
     for (const o of optionsOf(data, p.id)) {
+      const w = optionWhen(o);
       out.push({
-        key: `${p.id}-${o.id}`, date: o.date!, start: o.start_time, end: null, title: '候補：' + p.title, cls: 'poll',
-        sub: withSub ? c.name : undefined, clash: clashes({ date: o.date!, start: o.start_time, end: null }, busy),
-        status: answered(data, p) ? <span className="st none">回答済み</span> : <span className="st todo">未回答</span>,
+        // 「翌1–3時」の候補も、カレンダーでは前日の夜に並べる
+        key: `${p.id}-${o.id}`, date: o.date!, start: w.start, end: null, title: '候補：' + p.title, cls: 'poll',
+        sub: withSub ? c.name : undefined, clash: clashes({ date: w.date, start: w.start, end: w.end }, busy),
+        status: <>{!p.audience_all && <span className="st wait">🔒 限定</span>}{answered(data, p) ? <span className="st none">回答済み</span> : <span className="st todo">未回答</span>}</>,
         onOpen: () => open(<PollCard id={p.id} showCircle inModal />),
       });
     }
@@ -189,7 +191,7 @@ function CircleView({ circle, ui, setUi, move }: ViewProps & { circle: Circle })
       key: e.id, date: e.date, start: e.start_time, end: e.end_time, title: e.title, cls: e.type === 'vc' ? 'vc' : 'ev',
       k: e.type === 'vc' ? 'VC' : undefined, full: isFull(data, e), style: circleVar(circle.color),
       sub: e.repeat_label ? `${e.repeat_label}の予定` : undefined,
-      status: <>{e.capacity ? (isFull(data, e) ? <span className="st clash">満員</span> : <span className="st none">{yesCount(data, e.id)}/{e.capacity}人</span>) : null}{stBadge(data, e.id, rsvpClosed(e))}</>,
+      status: <>{!e.audience_all && <span className="st wait">🔒 限定</span>}{e.capacity ? (isFull(data, e) ? <span className="st clash">満員</span> : <span className="st none">{yesCount(data, e.id)}/{e.capacity}人</span>) : null}{stBadge(data, e.id, rsvpClosed(e))}</>,
       clash: clashes({ date: e.date, start: e.start_time, end: e.end_time }, busy, e.id),
       onOpen: () => open(<EventModal id={e.id} />),
     }));

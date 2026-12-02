@@ -121,3 +121,72 @@ export function errMsg(e: unknown) {
   const m = (e as { message?: string })?.message || String(e);
   return m.replace(/^.*?ERROR:\s*/, '');
 }
+
+/* ---------- 時間帯（6区分） ---------- */
+export const SLOTS = [
+  { n: 1, label: '9–12時', start: '09:00', end: '12:00' },
+  { n: 2, label: '13–15時', start: '13:00', end: '15:00' },
+  { n: 3, label: '16–18時', start: '16:00', end: '18:00' },
+  { n: 4, label: '19–21時', start: '19:00', end: '21:00' },
+  { n: 5, label: '22–24時', start: '22:00', end: '24:00' },
+  { n: 6, label: '翌1–3時', start: '01:00', end: '03:00' },
+];
+export function slotOf(n: number | null | undefined) { return SLOTS.find(s => s.n === n); }
+/** 時刻が時間帯の中に収まっているか（データベースの slot_time_ok と同じ判定） */
+export function slotTimeOk(n: number | null, start: string | null, end: string | null) {
+  const s = slotOf(n);
+  if (!s || (!start && !end)) return true;
+  if (!start) return false;
+  return start >= s.start && start < s.end && (!end || (end > start && end <= s.end));
+}
+/** 予定の時刻から、当てはまる時間帯を探す（なければ null） */
+export function slotFor(start: string | null, end: string | null) {
+  if (!start) return null;
+  return SLOTS.find(s => start >= s.start && start < s.end && (!end || end <= s.end))?.n ?? null;
+}
+/** 15分刻みの時刻のうち、時間帯の中にあるもの */
+export function slotTimes(n: number) {
+  const s = slotOf(n)!;
+  const out: string[] = [];
+  for (let m = mins(s.start); m <= mins(s.end === '24:00' ? '23:59' : s.end) + (s.end === '24:00' ? 1 : 0); m += 15) {
+    out.push(m >= 1440 ? '24:00' : `${p2(Math.floor(m / 60))}:${p2(m % 60)}`);
+  }
+  return out;
+}
+/** 日程調整の候補の、実際の日付・時刻と表示用の文字。「翌1–3時」は次の日の1時から */
+export function optionWhen(o: { date: string | null; slot: number | null; start_time: string | null; end_time: string | null }) {
+  const s = slotOf(o.slot);
+  const d = o.date!;
+  if (!s) return { date: d, start: o.start_time, end: o.end_time, label: `${fmt(d)} ${hm(o.start_time) || '時間未定'}` };
+  let real = d;
+  if (s.n === 6) { const x = parse(d); x.setDate(x.getDate() + 1); real = iso(x); }
+  const fine = o.start_time ? `（${hm(o.start_time)}${o.end_time ? '–' + hm(o.end_time) : '〜'}）` : '';
+  return {
+    date: real,
+    start: o.start_time || s.start,
+    end: o.start_time ? o.end_time : (s.end === '24:00' ? '23:59' : s.end),
+    label: `${fmt(d)} ${s.label}${fine}`,
+  };
+}
+
+/* ---------- 見せる相手 ---------- */
+import type { Audience } from './types';
+export const AUDIENCE_ALL: Audience = { all: true, users: [], groups: [] };
+/** 見せる相手全員（サークル全員なら全メンバー） */
+export function audienceUsers(data: Data, kind: 'poll' | 'event', x: { id: string; circle_id: string; audience_all: boolean }) {
+  if (x.audience_all) return data.members.filter(m => m.circle_id === x.circle_id).map(m => m.user_id);
+  return data.audiences[`${kind}:${x.id}`] || [];
+}
+/** 保存されている見せる相手の指定 */
+export function audienceOf(data: Data, kind: 'poll' | 'event', x: { id: string; audience_all: boolean }): Audience {
+  if (x.audience_all) return { ...AUDIENCE_ALL };
+  const rows = kind === 'poll' ? data.pollAudience.filter(a => a.poll_id === x.id) : data.eventAudience.filter(a => a.event_id === x.id);
+  return { all: false, users: rows.filter(r => r.user_id).map(r => r.user_id!), groups: rows.filter(r => r.group_id).map(r => r.group_id!) };
+}
+/** 「サークル全員」や「グループ「内輪」、佐藤 みさき」のような説明 */
+export function audienceText(data: Data, kind: 'poll' | 'event', x: { id: string; audience_all: boolean }) {
+  const a = audienceOf(data, kind, x);
+  if (a.all) return 'サークル全員';
+  const groups = a.groups.map(g => { const gr = data.groups.find(y => y.id === g); return gr ? `グループ「${gr.name}」` : '非公開のグループ'; });
+  return [...groups, ...a.users.map(u => nameOf(data, u))].join('、') || '作成者だけ';
+}

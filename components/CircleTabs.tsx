@@ -6,6 +6,7 @@ import {
   answered, at, errMsg, firstName, fmt, fmtDT, inviteLink, inviteMessage, nameOf, parse, roleIn, tm, votingClosed, yesCount,
 } from '@/lib/util';
 import { ArmButton, Avatar, copyText, useApp } from './ctx';
+import { GroupsPanel } from './Groups';
 
 export function MembersTab({ circle }: { circle: Circle }) {
   const { data, reload, toast } = useApp();
@@ -120,6 +121,7 @@ export function MembersTab({ circle }: { circle: Circle }) {
         </div>
         {role === 'admin' && <p className="hint">追放した人は、このサークルの予定や投票が見られなくなり、出欠の回答も消えます。再参加を防ぎたいときは、招待リンクも新しく発行してください。管理者を追放するときは、先に「メンバーにする」を押してください。</p>}
       </section>
+      <GroupsPanel circle={circle} />
     </div>
   );
 }
@@ -132,7 +134,7 @@ function scheduled(circle: Circle, data: ReturnType<typeof useApp>['data']): Sch
   const push = (a: Date, text: string) => { if (a > now && a < lim) out.push({ at: a, text }); };
   const members = data.members.filter(m => m.circle_id === circle.id);
   const nag = (has: (u: string) => boolean) => members.filter(m => !has(m.user_id)).map(m => '@' + firstName(nameOf(data, m.user_id))).join(' ');
-  for (const e of data.events.filter(x => x.circle_id === circle.id)) {
+  for (const e of data.events.filter(x => x.circle_id === circle.id && x.audience_all)) {
     if (circle.notify_day_before) { const a = parse(e.date); a.setDate(a.getDate() - 1); a.setHours(20, 0); push(a, `⏰ 明日は「${e.title}」です（${tm(e.start_time, e.end_time)}${e.place ? '・' + e.place : ''}）。参加 ${yesCount(data, e.id)}人${e.capacity ? `／定員${e.capacity}人` : ''}`); }
     if (circle.notify_hour_before && e.start_time) push(new Date(at(e.date, e.start_time).getTime() - 36e5), `⏰ まもなく「${e.title}」が始まります（${e.start_time}〜）`);
     if (circle.notify_nudge && e.rsvp_by) {
@@ -142,7 +144,7 @@ function scheduled(circle: Circle, data: ReturnType<typeof useApp>['data']): Sch
     }
   }
   if (circle.notify_nudge) {
-    for (const p of data.polls.filter(x => x.circle_id === circle.id && x.deadline && !votingClosed(x))) {
+    for (const p of data.polls.filter(x => x.circle_id === circle.id && x.audience_all && x.deadline && !votingClosed(x))) {
       const w = nag(u => answered(data, p, u));
       if (w) push(new Date(new Date(p.deadline!).getTime() - 864e5), `🙋「${p.title}」の回答締め切りが近づいています（${fmtDT(new Date(p.deadline!))}まで）。まだの人：${w}`);
     }
@@ -191,7 +193,7 @@ export function NotifyTab({ circle }: { circle: Circle }) {
       <div className="cols">
         <section className="panel">
           <h2>これから送るお知らせ</h2>
-          <p className="muted" style={{ margin: 0, fontSize: 13 }}>2週間先までの予定です。設定を変えるとすぐ反映されます。</p>
+          <p className="muted" style={{ margin: 0, fontSize: 13 }}>2週間先までの予定です。設定を変えるとすぐ反映されます。見せる相手を絞った予定や日程調整は、チャンネルには流れません。</p>
           <div>{sc.length ? sc.map((s, i) => <div className="sched" key={i}><span className="dt">{fmtDT(s.at)}</span><p>{s.text}</p></div>)
             : <div className="empty">予定されているお知らせはありません。</div>}</div>
         </section>

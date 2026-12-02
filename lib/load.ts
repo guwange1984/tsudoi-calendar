@@ -1,5 +1,5 @@
 import { supabase } from './supabase/client';
-import type { Data, EventRow, Personal, PollOption, Profile } from './types';
+import type { AudienceRow, Data, EventRow, Group, GroupMember, Personal, PollOption, Profile } from './types';
 import { off } from './util';
 
 const t5 = (t: string | null) => (t ? t.slice(0, 5) : null);
@@ -8,7 +8,7 @@ const t5 = (t: string | null) => (t ? t.slice(0, 5) : null);
 export async function loadData(meId: string): Promise<Data> {
   const sb = supabase();
   const since = off(-120);
-  const [profiles, circles, members, events, responses, polls, options, votes, personal] = await Promise.all([
+  const [profiles, circles, members, events, responses, polls, options, votes, personal, groups, groupMembers, pollAud, eventAud, auds] = await Promise.all([
     sb.from('profiles').select('id,display_name,avatar_url'),
     sb.from('circles').select('*').order('created_at'),
     sb.from('circle_members').select('circle_id,user_id,role'),
@@ -18,8 +18,13 @@ export async function loadData(meId: string): Promise<Data> {
     sb.from('poll_options').select('*'),
     sb.from('poll_votes').select('poll_id,option_id,user_id,value'),
     sb.from('personal_events').select('*').gte('date', since).order('date'),
+    sb.from('circle_groups').select('id,circle_id,owner_id,name,is_public').order('created_at'),
+    sb.from('circle_group_members').select('group_id,user_id'),
+    sb.from('poll_audience').select('id,poll_id,user_id,group_id'),
+    sb.from('event_audience').select('id,event_id,user_id,group_id'),
+    sb.rpc('my_audiences'),
   ]);
-  const err = [profiles, circles, members, events, responses, polls, options, votes, personal].find(r => r.error);
+  const err = [profiles, circles, members, events, responses, polls, options, votes, personal, groups, groupMembers, pollAud, eventAud, auds].find(r => r.error);
   if (err?.error) throw err.error;
   const profileMap: Record<string, Profile> = {};
   for (const p of (profiles.data || []) as Profile[]) profileMap[p.id] = p;
@@ -31,10 +36,21 @@ export async function loadData(meId: string): Promise<Data> {
     events: ((events.data || []) as EventRow[]).map(e => ({ ...e, start_time: t5(e.start_time), end_time: t5(e.end_time) })),
     responses: responses.data || [],
     polls: polls.data || [],
-    options: ((options.data || []) as PollOption[]).map(o => ({ ...o, start_time: t5(o.start_time) })),
+    options: ((options.data || []) as PollOption[]).map(o => ({ ...o, start_time: t5(o.start_time), end_time: t5(o.end_time) })),
     votes: votes.data || [],
     personal: ((personal.data || []) as Personal[]).map(p => ({ ...p, start_time: t5(p.start_time), end_time: t5(p.end_time) })),
+    groups: (groups.data || []) as Group[],
+    groupMembers: (groupMembers.data || []) as GroupMember[],
+    pollAudience: (pollAud.data || []) as AudienceRow[],
+    eventAudience: (eventAud.data || []) as AudienceRow[],
+    audiences: audienceMap((auds.data || []) as { kind: string; target_id: string; user_id: string }[]),
   };
+}
+
+function audienceMap(rows: { kind: string; target_id: string; user_id: string }[]) {
+  const m: Record<string, string[]> = {};
+  for (const r of rows) (m[`${r.kind}:${r.target_id}`] = m[`${r.kind}:${r.target_id}`] || []).push(r.user_id);
+  return m;
 }
 
 export async function signInWithDiscord(next = '/') {

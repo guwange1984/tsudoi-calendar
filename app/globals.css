@@ -352,3 +352,23 @@ img{max-width:100%}
 .discord:hover{filter:brightness(1.08)}
 .loading{min-height:60vh;display:grid;place-items:center;color:var(--muted)}
 .copybox{font-size:13px;overflow-wrap:anywhere;text-align:left}
+
+/* --- 見せる相手・グループ --- */
+.audbox{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 16px;border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.audbox .hint{grid-column:1/-1}
+.audcol{display:grid;gap:6px;align-content:start}
+.check.aud{color:var(--fg);font-size:14px}
+.check.aud small{display:block;font-size:11.5px;color:var(--muted);font-weight:400}
+.audline{font-size:13px;color:var(--muted)}
+.audline b{color:var(--fg);font-weight:500}
+.cand2{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,.9fr) minmax(0,.9fr) auto;gap:8px;align-items:center}
+.cand2 select,.cand2 input{min-width:0}
+.grp{display:grid;gap:4px;padding:10px 0;border-bottom:1px solid var(--line)}
+.grp:last-child{border-bottom:0}
+.grp .gh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.grp .gh b{font-weight:600}
+.grp .gm{font-size:13px;color:var(--muted)}
+@media (max-width:600px){
+  .cand2{grid-template-columns:1fr 1fr;padding-bottom:10px;border-bottom:1px dashed var(--line)}
+  .cand2>button{grid-column:1/-1;justify-self:end}
+}

@@ -117,6 +117,7 @@ export function TimeSelect({ id, label, value, onChange, empty = '指定なし' 
       <select id={id} value={value} onChange={e => onChange(e.target.value)}>
         <option value="">{empty}</option>
         {TIMES.map(t => <option key={t}>{t}</option>)}
+        <option value="24:00">24:00</option>
       </select>
     </label>
   );

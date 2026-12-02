@@ -45,6 +45,8 @@ export type EventRow = {
   series_index: number;
   repeat_label: string;
   created_by: string | null;
+  slot: number | null;
+  audience_all: boolean;
 };
 
 export type Response = { event_id: string; user_id: string; status: Status; updated_at: string };
@@ -61,6 +63,7 @@ export type Poll = {
   decided_option_id: string | null;
   decided_event_id: string | null;
   created_by: string | null;
+  audience_all: boolean;
 };
 
 export type PollOption = {
@@ -70,6 +73,8 @@ export type PollOption = {
   label: string | null;
   date: string | null;
   start_time: string | null;
+  end_time: string | null;
+  slot: number | null;
 };
 
 export type Vote = { poll_id: string; option_id: string; user_id: string; value: 'o' | 't' | 'x' | 'pick' };
@@ -84,6 +89,12 @@ export type Personal = {
   memo: string;
 };
 
+export type Group = { id: string; circle_id: string; owner_id: string; name: string; is_public: boolean };
+export type GroupMember = { group_id: string; user_id: string };
+export type AudienceRow = { id: string; poll_id?: string; event_id?: string; user_id: string | null; group_id: string | null };
+/** 見せる相手の指定。all = サークル全員 */
+export type Audience = { all: boolean; users: string[]; groups: string[] };
+
 export type Notification = { id: string; circle_id: string; body: string; created_at: string; sent_at: string | null };
 
 export type Data = {
@@ -97,4 +108,10 @@ export type Data = {
   options: PollOption[];
   votes: Vote[];
   personal: Personal[];
+  groups: Group[];
+  groupMembers: GroupMember[];
+  pollAudience: AudienceRow[];
+  eventAudience: AudienceRow[];
+  /** 限定公開のものごとの「見せる相手」全員。キーは 'poll:<id>' / 'event:<id>' */
+  audiences: Record<string, string[]>;
 };
