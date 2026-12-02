@@ -14,6 +14,7 @@ import { EventForm, EventModal } from './EventParts';
 import { PollCard, PollForm } from './PollParts';
 import { MembersTab, NotifyTab } from './CircleTabs';
 import { PersonalForm, PersonalModal, SyncModal } from './Personal';
+import WeekBoard from './WeekBoard';
 
 function load<T>(k: string, d: T): T { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }
 function store(k: string, v: unknown) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 保存できなくても動く */ } }
@@ -110,6 +111,7 @@ export default function App() {
       </div></header>
       <nav className="circlebar" aria-label="サークル"><div className="wrap">
         <button className={`cpill my ${view === 'my' ? 'on' : ''}`} onClick={() => ctx.go('my')}>🔒 マイカレンダー</button>
+        <button className={`cpill my ${view === 'week' ? 'on' : ''}`} onClick={() => ctx.go('week')}>🗓 週で調整</button>
         {mine.map(c => (
           <button key={c.id} className={`cpill ${view === 'circle' && circle?.id === c.id ? 'on' : ''}`} style={circleVar(c.color)} onClick={() => ctx.go('circle', c.id)}>
             <span className="dot" />{c.name}{pending(data, c) && <span className="ping" title="未回答の予定・投票があります" />}
@@ -123,7 +125,7 @@ export default function App() {
             まだサークルに入っていません。招待リンクを押すか、「＋ サークルを追加」から参加・作成してください。
           </div>
         )}
-        {view === 'my' ? <MyView ui={ui} setUi={setUi} move={move} /> : <CircleView circle={circle!} ui={ui} setUi={setUi} move={move} />}
+        {view === 'my' ? <MyView ui={ui} setUi={setUi} move={move} /> : view === 'week' ? <WeekBoard /> : <CircleView circle={circle!} ui={ui} setUi={setUi} move={move} />}
       </main>
       <footer><div className="wrap"><span>つどいカレンダー</span><span>困ったときはサークルの管理者に相談してください</span></div></footer>
       {modal && (

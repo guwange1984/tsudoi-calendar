@@ -2,7 +2,7 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import type { Data, Profile } from '@/lib/types';
 
-export type View = 'my' | 'circle';
+export type View = 'my' | 'circle' | 'week';
 export type Tab = 'cal' | 'poll' | 'news' | 'mem';
 
 export type Ctx = {
