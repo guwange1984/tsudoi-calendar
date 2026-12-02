@@ -277,3 +277,28 @@ grant execute on function
   public.set_availability(uuid, date, smallint, text, text, uuid[], uuid[])
 to authenticated;
 revoke execute on function public.avail_shared_as(uuid, uuid) from public, anon, authenticated;
+
+-------------------------------------------------------------------------------
+-- 0004 のあとに時間帯つきの候補へ付けられた回答を、空き予定へ移す
+-- （その日程調整の相手に見せる、という形で引き継ぐ）
+-------------------------------------------------------------------------------
+insert into public.availability (user_id, date, slot, value, updated_at)
+  select distinct on (v.user_id, o.date, o.slot) v.user_id, o.date, o.slot, v.value, now()
+  from public.poll_votes v join public.poll_options o on o.id = v.option_id
+  where o.slot is not null and v.value in ('o','t','x')
+  order by v.user_id, o.date, o.slot
+on conflict (user_id, date, slot) do nothing;
+
+insert into public.availability_share (availability_id, poll_id)
+  select distinct a.id, v.poll_id
+  from public.poll_votes v
+  join public.poll_options o on o.id = v.option_id
+  join public.availability a on a.user_id = v.user_id and a.date = o.date and a.slot = o.slot
+  where o.slot is not null
+on conflict do nothing;
+
+insert into public.poll_answers (poll_id, user_id)
+  select distinct v.poll_id, v.user_id
+  from public.poll_votes v join public.poll_options o on o.id = v.option_id
+  where o.slot is not null
+on conflict do nothing;
