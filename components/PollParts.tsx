@@ -3,13 +3,14 @@ import { useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import type { Audience, Poll } from '@/lib/types';
 import {
-  AUDIENCE_ALL, SLOTS, answered, audienceText, audienceUsers, busyOf, canManage, circleVar, clashes, errMsg, firstName,
-  fmt, fmtDT, left, nameOf, off, optionWhen, optionsOf, pollPast, slotTimeOk, slotTimes, votingClosed,
+  AUDIENCE_ALL, SLOTS, answered, audienceText, audienceUsers, canManage, circleVar, errMsg, firstName,
+  fmtDT, left, nameOf, off, optionWhen, optionsOf, pollPast, slotTimeOk, slotTimes, votingClosed,
 } from '@/lib/util';
 import { ArmButton, useApp } from './ctx';
 import { TimeSelect } from './Calendar';
 import { EventModal } from './EventParts';
 import { AudiencePicker, LimitedBadge, audienceError, saveAudience } from './Audience';
+import { AnswerStatus, CandidatesForm, DateRows, PollAudienceForm } from './PollDate';
 
 function Deadline({ p }: { p: Poll }) {
   if (!p.deadline) return null;
@@ -53,16 +54,7 @@ export function PollCard({ id, showCircle, inModal }: { id: string; showCircle?:
     await reload();
     toast(p!.closed ? '投票を再開しました' : '投票を締め切りました');
   }
-  async function decide(optionId: string) {
-    if (busy) return;
-    setBusy(true);
-    const { error } = await supabase().rpc('decide_poll', { p_poll: p!.id, p_option: optionId });
-    setBusy(false);
-    if (error) return toast(errMsg(error));
-    await reload();
-    const o = opts.find(x => x.id === optionId)!;
-    toast(`${optionWhen(o).label}に決定し、カレンダーに追加しました`);
-  }
+
 
   const kindLabel = p.kind === 'choice' ? (p.multi ? '投票（複数選択）' : '投票') : '日程調整';
   const head = (state: React.ReactNode, showDeadline = true) => (
@@ -92,57 +84,21 @@ export function PollCard({ id, showCircle, inModal }: { id: string; showCircle?:
         </article>
       );
     }
-    const busyList = busyOf(data);
-    const cnt = opts.map(o => {
-      const r = { o: 0, t: 0, x: 0 };
-      votes.filter(v => v.option_id === o.id).forEach(v => { if (v.value in r) r[v.value as 'o' | 't' | 'x']++; });
-      return r;
-    });
-    const best = Math.max(0, ...cnt.map(r => r.o));
-    const mv = (oid: string) => votes.find(v => v.option_id === oid && v.user_id === data.meId)?.value;
     return (
       <article className={`poll ${inModal ? 'inmodal' : ''}`}>
-        {head(closed ? <span className="st none">締め切り・決定待ち</span> : answered(data, p) ? <span className="st none">回答済み</span> : <span className="st todo">未回答</span>)}
-        <div className="drows">
-          {opts.map((o, i) => {
-            const w = optionWhen(o);
-            const cl = clashes({ date: w.date, start: w.start, end: w.end }, busyList);
-            return (
-              <div key={o.id} className={`drow ${best > 0 && cnt[i].o === best ? 'best' : ''} ${mgr ? 'mgr' : ''}`}>
-                <div className="dinfo">
-                  <span className="dl">{w.label}</span>
-                  {cl.length > 0 && <div className="cw">⚠ {cl.map(b => b.title).join('、')}と重なります</div>}
-                </div>
-                <div className="dcnt" aria-label="回答数"><span>○<b>{cnt[i].o}</b></span><span>△<b>{cnt[i].t}</b></span><span>×<b>{cnt[i].x}</b></span></div>
-                <span className="vote">
-                  {([['o', '○'], ['t', '△'], ['x', '×']] as const).map(([v, l]) => (
-                    <button key={v} className={`v${v} ${mv(o.id) === v ? 'on' : ''}`} disabled={closed || busy} aria-label={l} aria-pressed={mv(o.id) === v}
-                      onClick={() => call('vote_date', { p_option: o.id, p_value: mv(o.id) === v ? null : v })}>{l}</button>
-                  ))}
-                </span>
-                {mgr && <button className="btn sm dec" disabled={busy} onClick={() => decide(o.id)}>この日に決定</button>}
-              </div>
-            );
-          })}
-        </div>
-        <details>
-          <summary>誰が何と答えたか見る（回答 {voters.length}人／見せる相手 {people.length}人）</summary>
-          <div className="tw" style={{ marginTop: 8 }}>
-            <table>
-              <thead><tr><th>名前</th>{opts.map(o => <th key={o.id}>{fmt(o.date!)}</th>)}</tr></thead>
-              <tbody>
-                {people.map(u => (
-                  <tr key={u}><td>{nameOf(data, u)}</td>
-                    {opts.map(o => { const v = votes.find(x => x.option_id === o.id && x.user_id === u)?.value; return <td key={o.id}>{v ? { o: '○', t: '△', x: '×', pick: '✓' }[v] : <span className="muted">-</span>}</td>; })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </details>
+        {head(closed ? <span className="st none">締め切り・決定待ち</span> : answered(data, p) ? <span className="st none">記入済み</span> : <span className="st todo">未記入</span>)}
+        <DateRows p={p} />
+        <AnswerStatus p={p} />
+        <p className="muted" style={{ margin: 0, fontSize: 12 }}>○△×の数は、あなたに見せている人の回答だけを数えています。数字を押すと、その枠の回答と「見せる相手」の設定が開きます。</p>
         <div className="pfoot">
-          <span className="muted">作成：{nameOf(data, p.created_by)}{mgr && '。「この日に決定」で予定が作られ、○の人は「参加」、△の人は「未定」として入ります。見せる相手もそのまま引き継ぎます。'}</span>
-          {mgr && <ArmButton onConfirm={remove}>削除</ArmButton>}
+          <span className="muted">作成：{nameOf(data, p.created_by)}{mgr && '。「この日に決定」で予定が作られ、あなたに見えている○の人は「参加」、△の人は「未定」として入ります。見せる相手もそのまま引き継ぎます。'}</span>
+          {mgr && (
+            <span className="row">
+              {!closed && <button className="btn sm" onClick={() => open(<PollAudienceForm pollId={p.id} />)}>調整相手を変える</button>}
+              {!closed && <button className="btn sm" onClick={() => open(<CandidatesForm pollId={p.id} />)}>候補を直す</button>}
+              <ArmButton onConfirm={remove}>削除</ArmButton>
+            </span>
+          )}
         </div>
       </article>
     );

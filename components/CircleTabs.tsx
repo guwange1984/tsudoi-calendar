@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import type { Circle, CircleSecret, Notification } from '@/lib/types';
 import {
-  answered, at, errMsg, firstName, fmt, fmtDT, inviteLink, inviteMessage, nameOf, parse, roleIn, tm, votingClosed, yesCount,
+  answered, at, errMsg, firstName, fmtDT, inviteLink, inviteMessage, nameOf, parse, roleIn, tm, votingClosed, yesCount,
 } from '@/lib/util';
 import { ArmButton, Avatar, copyText, useApp } from './ctx';
 import { GroupsPanel } from './Groups';

@@ -94,6 +94,10 @@ export type GroupMember = { group_id: string; user_id: string };
 export type AudienceRow = { id: string; poll_id?: string; event_id?: string; user_id: string | null; group_id: string | null };
 /** 見せる相手の指定。all = サークル全員 */
 export type Audience = { all: boolean; users: string[]; groups: string[] };
+/** 空き予定（人ごと・日ごと・時間帯ごとに1つ） */
+export type Availability = { id: string; user_id: string; date: string; slot: number; value: 'o' | 't' | 'x'; private: boolean };
+export type AvailShare = { id: string; availability_id: string; poll_id: string | null; user_id: string | null; group_id: string | null };
+export type PollAnswer = { poll_id: string; user_id: string };
 
 export type Notification = { id: string; circle_id: string; body: string; created_at: string; sent_at: string | null };
 
@@ -114,4 +118,8 @@ export type Data = {
   eventAudience: AudienceRow[];
   /** 限定公開のものごとの「見せる相手」全員。キーは 'poll:<id>' / 'event:<id>' */
   audiences: Record<string, string[]>;
+  availability: Availability[];
+  /** 自分の空きの「見せる相手」 */
+  availShares: AvailShare[];
+  pollAnswers: PollAnswer[];
 };

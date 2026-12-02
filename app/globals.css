@@ -372,3 +372,7 @@ img{max-width:100%}
   .cand2{grid-template-columns:1fr 1fr;padding-bottom:10px;border-bottom:1px dashed var(--line)}
   .cand2>button{grid-column:1/-1;justify-self:end}
 }
+.linkish{border:1px dashed transparent;background:none;border-radius:8px;padding:4px 8px;cursor:pointer}
+.linkish:hover{border-color:var(--line);background:var(--surface-2)}
+.tg .audbox label{display:flex;align-items:center;gap:8px;font-weight:400}
+.tg .audbox label input{margin-top:0}

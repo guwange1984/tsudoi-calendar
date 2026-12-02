@@ -60,7 +60,9 @@ export function nameOf(data: Data, id: string | null | undefined) { return (id &
 /* ---------- 日程調整・投票 ---------- */
 export function pollPast(p: Poll) { return !!p.deadline && new Date() >= new Date(p.deadline); }
 export function votingClosed(p: Poll) { return p.kind === 'choice' ? p.closed || pollPast(p) : !!p.decided_option_id || pollPast(p); }
-export function answered(data: Data, p: Poll, userId = data.meId) { return data.votes.some(v => v.poll_id === p.id && v.user_id === userId); }
+export function answered(data: Data, p: Poll, userId = data.meId) {
+  return data.pollAnswers.some(a => a.poll_id === p.id && a.user_id === userId) || data.votes.some(v => v.poll_id === p.id && v.user_id === userId);
+}
 export function optionsOf(data: Data, pollId: string) { return data.options.filter(o => o.poll_id === pollId).sort((a, b) => a.position - b.position); }
 
 /* ---------- 予定の重なり ---------- */
@@ -189,4 +191,24 @@ export function audienceText(data: Data, kind: 'poll' | 'event', x: { id: string
   if (a.all) return 'サークル全員';
   const groups = a.groups.map(g => { const gr = data.groups.find(y => y.id === g); return gr ? `グループ「${gr.name}」` : '非公開のグループ'; });
   return [...groups, ...a.users.map(u => nameOf(data, u))].join('、') || '作成者だけ';
+}
+
+/* ---------- 空き予定 ---------- */
+/** その日・その時間帯の空きのうち、自分に見えているもの（見せる相手に入っている人だけ） */
+export function availFor(data: Data, date: string, slot: number, people?: string[]) {
+  return data.availability.filter(a => a.date === date && a.slot === slot && (!people || people.includes(a.user_id)));
+}
+export function myAvail(data: Data, date: string, slot: number) {
+  return data.availability.find(a => a.date === date && a.slot === slot && a.user_id === data.meId);
+}
+/** 自分の空きを、いまどう見せているか（この日程調整の文脈で） */
+export function myShareState(data: Data, availId: string, pollId: string) {
+  const a = data.availability.find(x => x.id === availId);
+  const shares = data.availShares.filter(s => s.availability_id === availId);
+  if (a?.private || !shares.length) return { kind: 'self' as const, users: [] as string[], groups: [] as string[] };
+  if (shares.some(s => s.poll_id === pollId)) return { kind: 'poll' as const, users: [] as string[], groups: [] as string[] };
+  const users = shares.filter(s => s.user_id).map(s => s.user_id!);
+  const groups = shares.filter(s => s.group_id).map(s => s.group_id!);
+  if (users.length || groups.length) return { kind: 'listed' as const, users, groups };
+  return { kind: 'other' as const, users, groups };
 }
