@@ -3,10 +3,10 @@ import { Fragment, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import type { EventRow, Poll } from '@/lib/types';
 import {
-  SLOTS, audienceText, audienceUsers, busyOf, canManage, circleVar, errMsg, firstName, fmt, hm, iso, myCircles,
-  nameOf, optionWhen, optionsOf, parse, responsesOf, slotFor, votingClosed,
+  SLOTS, audienceText, audienceUsers, busyOf, canManage, circleVar, errMsg, firstName, fmt, hm, iso, mins, myCircles,
+  nameOf, optionWhen, optionsOf, parse, responsesOf, votingClosed,
 } from '@/lib/util';
-import { useApp } from './ctx';
+import { ArmButton, useApp } from './ctx';
 import { EventModal } from './EventParts';
 import { AnswerStatus, CandidatesForm, PollAudienceForm, SlotDetail } from './PollDate';
 
@@ -18,12 +18,23 @@ const MARK = { o: '○', t: '△', x: '×' } as const;
 function addDays(d: string, n: number) { const x = parse(d); x.setDate(x.getDate() + n); return iso(x); }
 function weekStart(d: string) { const x = parse(d); x.setDate(x.getDate() - x.getDay()); return iso(x); }
 
-/** 予定がカレンダーのどのマスに入るか。「翌1–3時」は前の日の夜に置く。時間帯の外なら null */
-function eventCell(e: { date: string; start_time: string | null; end_time: string | null; slot?: number | null }): Cell | null {
-  const slot = e.slot ?? slotFor(e.start_time, e.end_time);
-  if (!slot) return null;
-  return { date: slot === 6 ? addDays(e.date, -1) : e.date, slot };
+/**
+ * 予定がカレンダーのどのマスに入るか。時刻が重なる時間帯すべてに入れる（13–18時なら13–15と16–18）。
+ * 「翌1–3時」は前の日の夜に置く。どの時間帯にも重ならなければ「時間帯の外」（slot 0）。終日は []
+ */
+function eventCells(e: { date: string; start_time: string | null; end_time: string | null }): Cell[] {
+  if (!e.start_time) return [];
+  const s = mins(e.start_time);
+  const en = e.end_time ? mins(e.end_time) : s + 60;
+  const out: Cell[] = [];
+  for (const sl of SLOTS) {
+    if (sl.n === 6) { if (s < 180 && en > 60) out.push({ date: addDays(e.date, -1), slot: 6 }); continue; }
+    const ss = mins(sl.start), se = sl.end === '24:00' ? 1440 : mins(sl.end);
+    if (s < se && en > ss) out.push({ date: e.date, slot: sl.n });
+  }
+  return out.length ? out : [{ date: e.date, slot: 0 }];
 }
+const ROWS = [{ n: 0, label: '時間帯の外', short: '外' }, ...SLOTS.map(s => ({ n: s.n, label: s.label, short: s.label.replace('時', '') }))];
 
 export default function WeekBoard() {
   const { data, reload, toast, open } = useApp();
@@ -47,8 +58,7 @@ export default function WeekBoard() {
   const cellsOf = (k: Key): Cell[] => {
     if (k.startsWith('poll:')) return optionsOf(data, k.slice(5)).filter(o => o.slot).map(o => ({ date: o.date!, slot: o.slot! }));
     const e = data.events.find(x => x.id === k.slice(6));
-    const c = e && eventCell(e);
-    return c ? [c] : [];
+    return e ? eventCells(e) : [];
   };
   const mainCells = new Set((mainKey ? cellsOf(mainKey) : []).map(ck));
 
@@ -63,12 +73,13 @@ export default function WeekBoard() {
 
   // 自分の予定（個人の予定と、参加と答えた予定）
   const busy = useMemo(() => {
-    const byCell: Record<string, string[]> = {};
+    const byCell: Record<string, { title: string; time: string }[]> = {};
     const allDay: Record<string, string[]> = {};
     for (const b of busyOf(data)) {
       if (!b.start) { (allDay[b.date] = allDay[b.date] || []).push(b.title); continue; }
-      const c = eventCell({ date: b.date, start_time: b.start, end_time: b.end });
-      if (c) (byCell[ck(c)] = byCell[ck(c)] || []).push(b.title);
+      for (const c of eventCells({ date: b.date, start_time: b.start, end_time: b.end })) {
+        (byCell[ck(c)] = byCell[ck(c)] || []).push({ title: b.title, time: hm(b.start) });
+      }
     }
     return { byCell, allDay };
   }, [data]);
@@ -78,7 +89,7 @@ export default function WeekBoard() {
     setMainKey(k);
     setSubs(s => s.filter(x => x !== k));
     setSel(null);
-    const first = cellsOf(k).sort((a, b) => a.date.localeCompare(b.date)).find(c => c.date >= today) || cellsOf(k)[0];
+    const first = [...cellsOf(k)].sort((a, b) => a.date.localeCompare(b.date)).find(c => c.date >= today) || cellsOf(k)[0];
     if (first) setStart(weekStart(first.date));
   }
 
@@ -196,11 +207,11 @@ export default function WeekBoard() {
                 <div className="wb-corner" />
                 {days.map(d => (
                   <div key={d} className={`wb-day ${d === today ? 'today' : ''} d${parse(d).getDay()}`}>
-                    {fmt(d)}
+                    <span className="wfull">{fmt(d)}</span><span className="wshort">{parse(d).getDate()}<br />{fmt(d).slice(-3)}</span>
                     {busy.allDay[d] && <small title={busy.allDay[d].join('、')}>終日：{busy.allDay[d].join('、')}</small>}
                   </div>
                 ))}
-                {SLOTS.map(s => renderRow(s.n, s.label))}
+                {ROWS.map(r => renderRow(r.n, r.label, r.short))}
               </div>
             </div>
           </section>
@@ -214,10 +225,10 @@ export default function WeekBoard() {
     </>
   );
 
-  function renderRow(slot: number, label: string) {
+  function renderRow(slot: number, label: string, short: string) {
     return (
       <Fragment key={slot}>
-        <div className="wb-slot">{label}</div>
+        <div className={`wb-slot ${slot === 0 ? 'out' : ''}`}><span className="wfull">{label}</span><span className="wshort">{short}</span></div>
         {days.map(d => {
           const c = { date: d, slot };
           const key = ck(c);
@@ -230,15 +241,15 @@ export default function WeekBoard() {
           const mainOpt = mainPoll && optionsOf(data, mainPoll.id).find(o => o.date === d && o.slot === slot);
           const isSel = sel && ck(sel) === key;
           return (
-            <button key={key} className={`wb-cell ${isMain ? 'main' : ''} ${isSel ? 'sel' : ''}`} onClick={() => setSel(c)} aria-label={`${fmt(d)} ${label}`}>
+            <button key={key} className={`wb-cell ${slot === 0 ? 'out' : ''} ${isMain ? 'main' : ''} ${isSel ? 'sel' : ''}`} onClick={() => setSel(c)} aria-label={`${fmt(d)} ${label}`}>
               {overlap && <span className="wb-warn">⚠重なり</span>}
               {mainOpt?.start_time && <span className="wb-fine">{hm(mainOpt.start_time)}{mainOpt.end_time ? `–${hm(mainOpt.end_time)}` : ''}</span>}
-              {mainEvent && isMain && <span className="wb-tag" style={{ ['--tc' as string]: 'var(--accent)' }}>{mainEvent.title}</span>}
+              {mainEvent && isMain && <span className="wb-tag" style={{ ['--tc' as string]: 'var(--accent)' }}>{slot === 0 ? `${hm(mainEvent.start_time)} ` : ''}{mainEvent.title}</span>}
               {subsHere.map(s => <span key={s.k} className="wb-tag" style={{ ['--tc' as string]: s.color }}>{s.isPoll ? '候補：' : ''}{s.title}</span>)}
-              {busyHere.map((t, i) => <span key={i} className="wb-busy">{t}</span>)}
+              {busyHere.map((b, i) => <span key={i} className="wb-busy" title={`${b.time} ${b.title}`}>{slot === 0 ? `${b.time} ` : ''}{b.title}</span>)}
               {avail.map(a => (
                 <span key={a.id} className={`wb-av v${a.value}`}>
-                  {atSub.has(a.user_id) && '⚠'}{a.user_id === data.meId ? 'あなた' : firstName(nameOf(data, a.user_id))}{MARK[a.value]}
+                  {atSub.has(a.user_id) && '⚠'}<span className="wfull">{a.user_id === data.meId ? 'あなた' : firstName(nameOf(data, a.user_id))}</span><span className="wshort">{(a.user_id === data.meId ? 'あなた' : nameOf(data, a.user_id)).slice(0, 1)}</span>{MARK[a.value]}
                 </span>
               ))}
             </button>
@@ -251,7 +262,7 @@ export default function WeekBoard() {
   function renderDetail() {
     if (!sel) return <div className="empty">カレンダーのマスを押すと、ここに詳しく出ます。</div>;
     const key = ck(sel);
-    const slotLabel = SLOTS.find(s => s.n === sel.slot)!.label;
+    const slotLabel = ROWS.find(s => s.n === sel.slot)!.label;
     const mainOpt = mainPoll && optionsOf(data, mainPoll.id).find(o => o.date === sel.date && o.slot === sel.slot);
     const subsHere = subInfo.filter(s => s.cells.has(key));
     if (mainPoll && mainOpt) {
@@ -260,7 +271,7 @@ export default function WeekBoard() {
           {subsHere.length > 0 && <div className="warn">⚠ {subsHere.map(s => s.title).join('、')}と重なっています。</div>}
           <SlotDetail key={mainOpt.id} pollId={mainPoll.id} optionId={mainOpt.id} />
           {canManage(data, mainPoll) && !mainPoll.decided_option_id && (
-            <div className="mf"><span className="muted">主催者の操作</span><button className="btn primary sm" onClick={() => decide(mainPoll, mainOpt.id)}>この枠に決定</button></div>
+            <div className="mf"><span className="muted">主催者の操作</span><ArmButton className="btn primary sm" armedLabel="もう一度押すと決定" onConfirm={() => decide(mainPoll, mainOpt.id)}>この枠に決定</ArmButton></div>
           )}
         </div>
       );
@@ -270,9 +281,10 @@ export default function WeekBoard() {
       <div style={{ display: 'grid', gap: 10 }}>
         <div><b className="wb-title">{fmt(sel.date)} {slotLabel}</b></div>
         {subsHere.length > 0 && <div className="audline">重ねている予定：<b>{subsHere.map(s => s.title).join('、')}</b></div>}
-        {(busy.byCell[key] || []).length > 0 && <div className="audline">あなたの予定：<b>{busy.byCell[key].join('、')}</b></div>}
+        {(busy.byCell[key] || []).length > 0 && <div className="audline">あなたの予定：<b>{busy.byCell[key].map(b => `${b.time} ${b.title}`).join('、')}</b></div>}
         <div className="audline">見えている空き：<b>{avail.length ? avail.map(a => `${a.user_id === data.meId ? 'あなた' : nameOf(data, a.user_id)}${MARK[a.value]}`).join('、') : 'なし'}</b></div>
-        {mainPoll && canManage(data, mainPoll) && !votingClosed(mainPoll) && (
+        {sel.slot === 0 && <p className="muted" style={{ margin: 0, fontSize: 13 }}>6つの時間帯のどれにも入らない時刻の予定です。日程調整の候補にはできません。</p>}
+        {mainPoll && canManage(data, mainPoll) && !votingClosed(mainPoll) && sel.slot > 0 && (
           <div className="row"><button className="btn sm" onClick={() => addCandidate(mainPoll, sel)}>この枠を「{mainPoll.title}」の候補に足す</button></div>
         )}
         {!mainPoll && <p className="muted" style={{ margin: 0, fontSize: 13 }}>一覧で日程調整をメインにすると、ここで回答や決定ができます。</p>}

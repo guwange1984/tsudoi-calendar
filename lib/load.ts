@@ -1,5 +1,5 @@
 import { supabase } from './supabase/client';
-import type { AudienceRow, AvailShare, Availability, Data, EventRow, Group, GroupMember, PollAnswer, Personal, PollOption, Profile } from './types';
+import type { AudienceRow, AvailShare, Availability, Data, EventRow, AnswerSlot, Group, GroupMember, PollAnswer, PollStatus, Personal, PollOption, Profile } from './types';
 import { off } from './util';
 
 const t5 = (t: string | null) => (t ? t.slice(0, 5) : null);
@@ -8,7 +8,7 @@ const t5 = (t: string | null) => (t ? t.slice(0, 5) : null);
 export async function loadData(meId: string): Promise<Data> {
   const sb = supabase();
   const since = off(-120);
-  const [profiles, circles, members, events, responses, polls, options, votes, personal, groups, groupMembers, pollAud, eventAud, auds, avail, shares, answers] = await Promise.all([
+  const [profiles, circles, members, events, responses, polls, options, votes, personal, groups, groupMembers, pollAud, eventAud, auds, avail, shares, answers, status, aslots] = await Promise.all([
     sb.from('profiles').select('id,display_name,avatar_url'),
     sb.from('circles').select('*').order('created_at'),
     sb.from('circle_members').select('circle_id,user_id,role'),
@@ -26,8 +26,10 @@ export async function loadData(meId: string): Promise<Data> {
     sb.from('availability').select('id,user_id,date,slot,value,private').gte('date', since),
     sb.from('availability_share').select('id,availability_id,poll_id,user_id,group_id'),
     sb.from('poll_answers').select('poll_id,user_id'),
+    sb.rpc('my_poll_status'),
+    sb.from('poll_answer_slots').select('poll_id,date,slot'),
   ]);
-  const err = [profiles, circles, members, events, responses, polls, options, votes, personal, groups, groupMembers, pollAud, eventAud, auds, avail, shares, answers].find(r => r.error);
+  const err = [profiles, circles, members, events, responses, polls, options, votes, personal, groups, groupMembers, pollAud, eventAud, auds, avail, shares, answers, status, aslots].find(r => r.error);
   if (err?.error) throw err.error;
   const profileMap: Record<string, Profile> = {};
   for (const p of (profiles.data || []) as Profile[]) profileMap[p.id] = p;
@@ -50,6 +52,8 @@ export async function loadData(meId: string): Promise<Data> {
     availability: (avail.data || []) as Availability[],
     availShares: (shares.data || []) as AvailShare[],
     pollAnswers: (answers.data || []) as PollAnswer[],
+    pollStatus: (status.data || []) as PollStatus[],
+    myAnswerSlots: (aslots.data || []) as AnswerSlot[],
   };
 }
 

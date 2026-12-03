@@ -419,3 +419,23 @@ img{max-width:100%}
 .wb-cands{display:flex;flex-wrap:wrap;gap:6px}
 .wb-cands .btn{font-size:12px;padding:3px 8px}
 .wb-cands .btn.on{border-color:var(--accent);background:var(--accent-soft)}
+.carried-note{font-size:12px;color:var(--muted)}
+.vote button.on.carried{outline:1.5px dashed currentColor;outline-offset:-4px;font-weight:400}
+.wshort{display:none}
+.wb-slot.out{color:var(--muted);font-weight:500}
+.wb-cell.out{min-height:44px;background:color-mix(in srgb,var(--surface-2) 45%,var(--surface))}
+@media (max-width:640px){
+  .wfull{display:none}
+  .wshort{display:inline}
+  .wb-scroll{overflow-x:visible}
+  .wb-grid{min-width:0;grid-template-columns:34px repeat(7,minmax(0,1fr))}
+  .wb-corner,.wb-day,.wb-slot{padding:4px 2px;font-size:10.5px}
+  .wb-day{line-height:1.25}
+  .wb-day small{display:none}
+  .wb-slot{justify-content:center;text-align:center;writing-mode:horizontal-tb}
+  .wb-cell{min-height:64px;padding:2px;gap:2px}
+  .wb-cell.out{min-height:36px}
+  .wb-av{font-size:10px;padding:0 3px}
+  .wb-tag,.wb-busy,.wb-fine,.wb-warn{font-size:9.5px}
+  .wb-tag{border-left-width:2px;padding:0 2px}
+}

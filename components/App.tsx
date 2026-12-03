@@ -5,7 +5,7 @@ import { keyKind, projectHost } from '@/lib/supabase/env';
 import { loadData, signInWithDiscord } from '@/lib/load';
 import type { Circle, Data } from '@/lib/types';
 import {
-  answered, busyOf, circleVar, clashes, optionWhen, errMsg, fmtDT, isFull, myCircles, myStatus, off, optionsOf, parse, roleIn,
+  answerState, answered, busyOf, circleVar, clashes, optionWhen, errMsg, fmtDT, isFull, myCircles, myStatus, off, optionsOf, parse, roleIn,
   rsvpClosed, votingClosed, waitlist, yesCount,
 } from '@/lib/util';
 import { AppCtx, Avatar, useApp, type Ctx, type Tab, type View } from './ctx';
@@ -293,7 +293,7 @@ function MyView({ ui, setUi, move }: ViewProps) {
               <span className="ti"><span className="sw" style={circleVar(c.color)} />
                 <span><span className="sub">{c.name}・{p.kind === 'choice' ? '投票' : '日程調整'}{p.deadline ? `・締め切り${fmtDT(new Date(p.deadline))}` : ''}</span><br />{p.title}</span>
               </span>
-              <span className="sts">{answered(data, p) ? <span className="st none">回答済み</span> : <span className="st todo">回答する</span>}</span>
+              <span className="sts">{(() => { const a = answerState(data, p); return a.state === 'done' ? <span className="st none">回答済み</span> : a.state === 'partial' ? <span className="st maybe">途中 {a.answered}/{a.total}</span> : <span className="st todo">回答する</span>; })()}</span>
             </button>
           );
         }) : <div className="empty">回答できる日程調整・投票はありません。</div>}

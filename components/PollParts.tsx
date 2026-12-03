@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import type { Audience, Poll } from '@/lib/types';
 import {
-  AUDIENCE_ALL, SLOTS, answered, audienceText, audienceUsers, canManage, circleVar, errMsg, firstName,
+  AUDIENCE_ALL, SLOTS, answerState, answered, myAvail, myStatus, audienceText, audienceUsers, canManage, circleVar, errMsg, firstName,
   fmtDT, left, nameOf, off, optionWhen, optionsOf, pollPast, slotTimeOk, slotTimes, votingClosed,
 } from '@/lib/util';
 import { ArmButton, useApp } from './ctx';
@@ -81,12 +81,18 @@ export function PollCard({ id, showCircle, inModal }: { id: string; showCircle?:
             {p.decided_event_id && data.events.some(e => e.id === p.decided_event_id) &&
               <button className="btn sm" onClick={() => open(<EventModal id={p.decided_event_id!} />)}>予定を見る</button>}
           </div>
+          {op?.slot && p.decided_event_id && myAvail(data, op.date!, op.slot) && !myStatus(data, p.decided_event_id) && data.events.some(e => e.id === p.decided_event_id) && (
+            <div className="warn" style={{ background: 'var(--maybe-soft)', color: 'var(--fg)' }}>
+              この枠にあなたも回答していましたが、主催者には見せていなかったので、出欠は自動で入っていません。参加するなら、予定を開いて出欠を回答してください。
+              <div style={{ marginTop: 8 }}><button className="btn sm primary" onClick={() => open(<EventModal id={p.decided_event_id!} />)}>出欠を回答する</button></div>
+            </div>
+          )}
         </article>
       );
     }
     return (
       <article className={`poll ${inModal ? 'inmodal' : ''}`}>
-        {head(closed ? <span className="st none">締め切り・決定待ち</span> : answered(data, p) ? <span className="st none">記入済み</span> : <span className="st todo">未記入</span>)}
+        {head(closed ? <span className="st none">締め切り・決定待ち</span> : (() => { const a = answerState(data, p); return a.state === 'done' ? <span className="st none">記入済み</span> : a.state === 'partial' ? <span className="st maybe">途中（{a.answered}/{a.total}）</span> : <span className="st todo">未記入</span>; })())}
         <DateRows p={p} />
         <AnswerStatus p={p} />
         <p className="muted" style={{ margin: 0, fontSize: 12 }}>○△×の数は、あなたに見せている人の回答だけを数えています。数字を押すと、その枠の回答と「見せる相手」の設定が開きます。</p>

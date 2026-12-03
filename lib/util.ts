@@ -60,8 +60,21 @@ export function nameOf(data: Data, id: string | null | undefined) { return (id &
 /* ---------- 日程調整・投票 ---------- */
 export function pollPast(p: Poll) { return !!p.deadline && new Date() >= new Date(p.deadline); }
 export function votingClosed(p: Poll) { return p.kind === 'choice' ? p.closed || pollPast(p) : !!p.decided_option_id || pollPast(p); }
-export function answered(data: Data, p: Poll, userId = data.meId) {
-  return data.pollAnswers.some(a => a.poll_id === p.id && a.user_id === userId) || data.votes.some(v => v.poll_id === p.id && v.user_id === userId);
+/** 回答状況：日程調整は候補すべてに（その日程調整で）答えたら done、一部なら partial。投票は1つ選べば done */
+export function answerState(data: Data, p: Poll, userId = data.meId): { state: 'done' | 'partial' | 'none'; answered: number; total: number } {
+  if (p.kind === 'choice') {
+    const v = data.votes.some(x => x.poll_id === p.id && x.user_id === userId);
+    return { state: v ? 'done' : 'none', answered: v ? 1 : 0, total: 1 };
+  }
+  const st = data.pollStatus.find(x => x.poll_id === p.id && x.user_id === userId);
+  const answered = st?.answered ?? 0;
+  const total = st?.total ?? 0;
+  return { state: total > 0 && answered >= total ? 'done' : answered > 0 ? 'partial' : 'none', answered, total };
+}
+export function answered(data: Data, p: Poll, userId = data.meId) { return answerState(data, p, userId).state === 'done'; }
+/** 自分がこの日程調整で答えた候補か（ほかの日程調整から引き継いだだけの空きは false） */
+export function answeredHere(data: Data, pollId: string, date: string, slot: number) {
+  return data.myAnswerSlots.some(s => s.poll_id === pollId && s.date === date && s.slot === slot);
 }
 export function optionsOf(data: Data, pollId: string) { return data.options.filter(o => o.poll_id === pollId).sort((a, b) => a.position - b.position); }
 

@@ -3,10 +3,10 @@ import { useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import type { Audience, Poll, PollOption } from '@/lib/types';
 import {
-  SLOTS, audienceOf, audienceUsers, availFor, busyOf, canManage, clashes, errMsg, nameOf, myAvail, myShareState,
+  SLOTS, answerState, answeredHere, audienceOf, audienceUsers, availFor, busyOf, canManage, clashes, errMsg, nameOf, myAvail, myShareState,
   optionWhen, optionsOf, slotTimeOk, slotTimes, votingClosed,
 } from '@/lib/util';
-import { Avatar, useApp } from './ctx';
+import { ArmButton, Avatar, useApp } from './ctx';
 import { AudiencePicker, audienceError, saveAudience } from './Audience';
 
 const MARK = { o: '○', t: '△', x: '×' } as const;
@@ -34,10 +34,14 @@ export function DateRows({ p, onBusy }: { p: Poll; onBusy?: (b: boolean) => void
   const mine = (o: PollOption): Val | undefined =>
     o.slot ? myAvail(data, o.date!, o.slot)?.value : (votes.find(v => v.option_id === o.id && v.user_id === data.meId)?.value as Val | undefined);
 
+  // ほかの日程調整から引き継いだだけの空き（この日程調整ではまだ答えていない）
+  const carried = (o: PollOption) => !!o.slot && !!mine(o) && !answeredHere(data, p.id, o.date!, o.slot);
+
   async function answer(o: PollOption, v: Val) {
     if (busy) return;
     setBusy(true); onBusy?.(true);
-    const next = mine(o) === v ? null : v;
+    // 引き継いだ空きと同じ印を押したら、取り消しではなく「この日程調整でもこの回答」として確定する
+    const next = mine(o) === v && !carried(o) ? null : v;
     const { error } = o.slot
       ? await supabase().rpc('set_availability', { p_poll: p.id, p_date: o.date, p_slot: o.slot, p_value: next })
       : await supabase().rpc('vote_date', { p_option: o.id, p_value: next });
@@ -61,21 +65,23 @@ export function DateRows({ p, onBusy }: { p: Poll; onBusy?: (b: boolean) => void
         const w = optionWhen(o);
         const cl = clashes({ date: w.date, start: w.start, end: w.end }, busyList);
         const mv = mine(o);
+        const cr = carried(o);
         return (
           <div key={o.id} className={`drow ${best > 0 && counts[i].o === best ? 'best' : ''} ${mgr ? 'mgr' : ''}`}>
             <div className="dinfo">
               <span className="dl">{w.label}</span>
               {cl.length > 0 && <div className="cw">⚠ {cl.map(b => b.title).join('、')}と重なります</div>}
+              {cr && <div className="carried-note">ほかの日程調整で答えた空きです。同じ印を押すと、この日程調整でも回答したことになります</div>}
             </div>
             <button type="button" className="dcnt linkish" aria-label="この枠の回答を見る" onClick={() => open(<SlotDetail pollId={p.id} optionId={o.id} />)}>
               <span>○<b>{counts[i].o}</b></span><span>△<b>{counts[i].t}</b></span><span>×<b>{counts[i].x}</b></span>
             </button>
             <span className="vote">
               {(['o', 't', 'x'] as const).map(v => (
-                <button key={v} className={`v${v} ${mv === v ? 'on' : ''}`} disabled={closed || busy} aria-label={MARK[v]} aria-pressed={mv === v} onClick={() => answer(o, v)}>{MARK[v]}</button>
+                <button key={v} className={`v${v} ${mv === v ? 'on' : ''} ${mv === v && cr ? 'carried' : ''}`} disabled={closed || busy} aria-label={MARK[v]} aria-pressed={mv === v} onClick={() => answer(o, v)}>{MARK[v]}</button>
               ))}
             </span>
-            {mgr && <button className="btn sm dec" disabled={busy} onClick={() => decide(o)}>この日に決定</button>}
+            {mgr && <ArmButton className="btn sm dec" armedLabel="もう一度押すと決定" onConfirm={() => decide(o)}>この日に決定</ArmButton>}
           </div>
         );
       })}
@@ -83,17 +89,19 @@ export function DateRows({ p, onBusy }: { p: Poll; onBusy?: (b: boolean) => void
   );
 }
 
-/** 記入済み・未記入 */
+/** 記入済み（候補すべてに回答）・途中・未記入 */
 export function AnswerStatus({ p }: { p: Poll }) {
   const { data } = useApp();
   const people = audienceUsers(data, 'poll', p);
-  const done = new Set([...data.pollAnswers.filter(a => a.poll_id === p.id).map(a => a.user_id), ...data.votes.filter(v => v.poll_id === p.id).map(v => v.user_id)]);
-  const yes = people.filter(u => done.has(u));
-  const no = people.filter(u => !done.has(u));
+  const st = people.map(u => ({ u, ...answerState(data, p, u) }));
+  const done = st.filter(x => x.state === 'done');
+  const part = st.filter(x => x.state === 'partial');
+  const none = st.filter(x => x.state === 'none');
   return (
     <div className="who-list">
-      <div><b style={{ color: 'var(--yes)' }}>記入済み {yes.length}</b><span>{yes.map(u => nameOf(data, u)).join('、') || '-'}</span></div>
-      <div><b className="muted">未記入 {no.length}</b><span className="muted">{no.map(u => nameOf(data, u)).join('、') || '-'}</span></div>
+      <div><b style={{ color: 'var(--yes)' }}>記入済み {done.length}</b><span>{done.map(x => nameOf(data, x.u)).join('、') || '-'}</span></div>
+      {part.length > 0 && <div><b style={{ color: 'var(--maybe)' }}>途中 {part.length}</b><span>{part.map(x => `${nameOf(data, x.u)}（${x.answered}/${x.total}）`).join('、')}</span></div>}
+      <div><b className="muted">未記入 {none.length}</b><span className="muted">{none.map(x => nameOf(data, x.u)).join('、') || '-'}</span></div>
     </div>
   );
 }
