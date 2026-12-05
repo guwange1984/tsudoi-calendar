@@ -225,3 +225,17 @@ export function myShareState(data: Data, availId: string, pollId: string) {
   if (users.length || groups.length) return { kind: 'listed' as const, users, groups };
   return { kind: 'other' as const, users, groups };
 }
+
+/* ---------- 日程調整ごとの回答と、自分だけの下書き ---------- */
+/** その日程調整の、その枠への回答（見せる相手に入っている人の分） */
+export function pollAnswersAt(data: Data, pollId: string, date: string, slot: number, people?: string[]) {
+  return data.answerSlots.filter(s => s.poll_id === pollId && s.date === date && s.slot === slot && (!people || people.includes(s.user_id)));
+}
+export function myAnswerHere(data: Data, pollId: string, date: string, slot: number) {
+  return data.answerSlots.find(s => s.poll_id === pollId && s.user_id === data.meId && s.date === date && s.slot === slot)?.value;
+}
+/** ほかの日程調整で答えた、同じ日・時間帯の自分の空き（この日程調整ではまだ答えていないときだけ。本人にしか見えない） */
+export function myDraft(data: Data, pollId: string, date: string, slot: number) {
+  if (myAnswerHere(data, pollId, date, slot)) return undefined;
+  return myAvail(data, date, slot)?.value;
+}

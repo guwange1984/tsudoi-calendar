@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import type { Audience, Poll, PollOption } from '@/lib/types';
 import {
-  SLOTS, answerState, answeredHere, fmt, audienceOf, audienceUsers, availFor, busyOf, canManage, clashes, errMsg, nameOf, myAvail,
+  SLOTS, answerState, fmt, audienceOf, audienceUsers, busyOf, canManage, clashes, errMsg, nameOf, myAnswerHere, myDraft, pollAnswersAt,
   optionWhen, optionsOf, slotTimeOk, slotTimes, votingClosed,
 } from '@/lib/util';
 import { ArmButton, useApp } from './ctx';
@@ -25,23 +25,21 @@ export function DateRows({ p, onBusy }: { p: Poll; onBusy?: (b: boolean) => void
 
   const tally = (o: PollOption) => {
     const r = { o: 0, t: 0, x: 0 };
-    if (o.slot) availFor(data, o.date!, o.slot, people).forEach(a => r[a.value]++);
+    if (o.slot) pollAnswersAt(data, p.id, o.date!, o.slot, people).forEach(a => r[a.value]++);
     else votes.filter(v => v.option_id === o.id).forEach(v => { if (v.value in r) r[v.value as Val]++; });
     return r;
   };
   const counts = opts.map(tally);
   const best = Math.max(0, ...counts.map(r => r.o));
   const mine = (o: PollOption): Val | undefined =>
-    o.slot ? myAvail(data, o.date!, o.slot)?.value : (votes.find(v => v.option_id === o.id && v.user_id === data.meId)?.value as Val | undefined);
-
-  // ほかの日程調整から引き継いだだけの空き（この日程調整ではまだ答えていない）
-  const carried = (o: PollOption) => !!o.slot && !!mine(o) && !answeredHere(data, p.id, o.date!, o.slot);
+    o.slot ? myAnswerHere(data, p.id, o.date!, o.slot) : (votes.find(v => v.option_id === o.id && v.user_id === data.meId)?.value as Val | undefined);
+  // ほかの日程調整で答えた同じ枠の回答（本人にだけ見える下書き）
+  const draft = (o: PollOption): Val | undefined => (o.slot ? myDraft(data, p.id, o.date!, o.slot) : undefined);
 
   async function answer(o: PollOption, v: Val) {
     if (busy) return;
     setBusy(true); onBusy?.(true);
-    // 引き継いだ空きと同じ印を押したら、取り消しではなく「この日程調整でもこの回答」として確定する
-    const next = mine(o) === v && !carried(o) ? null : v;
+    const next = mine(o) === v ? null : v;
     const { error } = o.slot
       ? await supabase().rpc('set_availability', { p_poll: p.id, p_date: o.date, p_slot: o.slot, p_value: next })
       : await supabase().rpc('vote_date', { p_option: o.id, p_value: next });
@@ -65,20 +63,20 @@ export function DateRows({ p, onBusy }: { p: Poll; onBusy?: (b: boolean) => void
         const w = optionWhen(o);
         const cl = clashes({ date: w.date, start: w.start, end: w.end }, busyList);
         const mv = mine(o);
-        const cr = carried(o);
+        const dr = draft(o);
         return (
           <div key={o.id} className={`drow ${best > 0 && counts[i].o === best ? 'best' : ''} ${mgr ? 'mgr' : ''}`}>
             <div className="dinfo">
               <span className="dl">{w.label}</span>
               {cl.length > 0 && <div className="cw">⚠ {cl.map(b => b.title).join('、')}と重なります</div>}
-              {cr && <div className="carried-note">ほかの日程調整で答えた空きです。同じ印を押すと、この日程調整でも回答したことになります</div>}
+              {dr && <div className="carried-note">下書き：ほかの日程調整では「{MARK[dr]}」と答えています。押して確定するまで、ほかの人には見えません</div>}
             </div>
             <button type="button" className="dcnt linkish" aria-label="この枠の回答を見る" onClick={() => open(<SlotDetail pollId={p.id} optionId={o.id} />)}>
               <span>○<b>{counts[i].o}</b></span><span>△<b>{counts[i].t}</b></span><span>×<b>{counts[i].x}</b></span>
             </button>
             <span className="vote">
               {(['o', 't', 'x'] as const).map(v => (
-                <button key={v} className={`v${v} ${mv === v ? 'on' : ''} ${mv === v && cr ? 'carried' : ''}`} disabled={closed || busy} aria-label={MARK[v]} aria-pressed={mv === v} onClick={() => answer(o, v)}>{MARK[v]}</button>
+                <button key={v} className={`v${v} ${mv === v ? 'on' : ''} ${dr === v ? 'draft' : ''}`} disabled={closed || busy} aria-label={MARK[v]} aria-pressed={mv === v} onClick={() => answer(o, v)}>{MARK[v]}</button>
               ))}
             </span>
             {mgr && <ArmButton className="btn sm dec" armedLabel="もう一度押すと決定" onConfirm={() => decide(o)}>この日に決定</ArmButton>}
@@ -111,16 +109,16 @@ export function SlotDetail({ pollId, optionId }: { pollId: string; optionId: str
   const { data, reload, toast } = useApp();
   const p = data.polls.find(x => x.id === pollId);
   const o = data.options.find(x => x.id === optionId);
-  const a = o?.slot ? myAvail(data, o.date!, o.slot) : undefined;
-  const [val, setVal] = useState<Val | ''>(a?.value || '');
+  const a = o?.slot && p ? myAnswerHere(data, p.id, o.date!, o.slot) : undefined;
+  const dr = o?.slot && p ? myDraft(data, p.id, o.date!, o.slot) : undefined;
+  const [val, setVal] = useState<Val | ''>(a || dr || '');
   const [saving, setSaving] = useState(false);
   if (!p || !o) return <p className="muted">この候補は見つかりません。</p>;
   const w = optionWhen(o);
   const people = audienceUsers(data, 'poll', p);
   const closed = votingClosed(p);
-  const answers = o.slot ? availFor(data, o.date!, o.slot, people) : [];
+  const answers = o.slot ? pollAnswersAt(data, p.id, o.date!, o.slot, people) : [];
   const noAnswer = people.filter(u => !answers.some(x => x.user_id === u));
-  const carried = (u: string) => !!o.slot && !answeredHere(data, p.id, o.date!, o.slot, u);
 
   async function save() {
     if (!o!.slot) return;
@@ -140,12 +138,11 @@ export function SlotDetail({ pollId, optionId }: { pollId: string; optionId: str
           <div className="who-list">
             {(['o', 't', 'x'] as const).map(v => {
               const names = answers.filter(x => x.value === v).map(x => x.user_id);
-              return <div key={v}><b>{MARK[v]} {names.length}</b><span>{names.map(u => `${nameOf(data, u)}${u === data.meId ? '（あなた）' : ''}${carried(u) ? '＊' : ''}`).join('、') || '-'}</span></div>;
+              return <div key={v}><b>{MARK[v]} {names.length}</b><span>{names.map(u => `${nameOf(data, u)}${u === data.meId ? '（あなた）' : ''}`).join('、') || '-'}</span></div>;
             })}
             <div><b className="muted">未回答 {noAnswer.length}</b><span className="muted">{noAnswer.map(u => nameOf(data, u)).join('、') || '-'}</span></div>
           </div>
         ) : <p className="muted" style={{ margin: 0 }}>以前の形式の候補です。回答は一覧の○△×から付けてください。</p>}
-        {answers.some(x => carried(x.user_id)) && <p className="muted" style={{ margin: 0, fontSize: 12 }}>＊はほかの日程調整で答えた、同じ日・同じ時間帯の空きです。この日程調整ではまだ答えていません。</p>}
       </section>
       {o.slot && (
         <section className="sec"><h3>あなたの回答</h3>
@@ -155,7 +152,8 @@ export function SlotDetail({ pollId, optionId }: { pollId: string; optionId: str
                 onClick={() => setVal(val === v ? '' : v)} aria-pressed={val === v}>{MARK[v]}</button>
             ))}
           </div>
-          <p className="muted" style={{ margin: 0, fontSize: 12 }}>回答は、この日程調整を見られる人に名前つきで見えます。「{w.label.replace(/（.*）$/, '')}」の空きとして保存され、同じ枠を候補にしたほかの日程調整でも数えられます。</p>
+          {!a && dr && <div className="note">下書き：ほかの日程調整では「{MARK[dr]}」と答えています。「保存する」を押すと、この日程調整の回答になります。</div>}
+          <p className="muted" style={{ margin: 0, fontSize: 12 }}>回答は、この日程調整を見られる人に名前つきで見えます。ほかの日程調整の回答は変わりません。</p>
           <div className="fa"><button type="button" className="btn primary" disabled={saving || closed || (!val && !a)} onClick={save}>{val ? '保存する' : '回答を消す'}</button></div>
         </section>
       )}
@@ -272,8 +270,10 @@ export function AnswerMatrix({ p }: { p: Poll }) {
   const votes = data.votes.filter(v => v.poll_id === p.id);
   const cell = (o: PollOption, u: string): { v?: Val; carried: boolean } => {
     if (o.slot) {
-      const a = availFor(data, o.date!, o.slot, [u])[0];
-      return { v: a?.value, carried: !!a && !answeredHere(data, p.id, o.date!, o.slot, u) };
+      const v = pollAnswersAt(data, p.id, o.date!, o.slot, [u])[0]?.value;
+      // 自分の行だけ、ほかの日程調整での回答を下書きとして薄く出す（ほかの人には見えない）
+      if (!v && u === data.meId) { const d = myDraft(data, p.id, o.date!, o.slot); return { v: d, carried: !!d }; }
+      return { v, carried: false };
     }
     return { v: votes.find(x => x.option_id === o.id && x.user_id === u)?.value as Val | undefined, carried: false };
   };
@@ -304,18 +304,18 @@ export function AnswerMatrix({ p }: { p: Poll }) {
                 <td>{nameOf(data, u)}{u === data.meId && <span className="muted">（あなた）</span>}</td>
                 {opts.map(o => {
                   const c = cell(o, u);
-                  return <td key={o.id} className={`mx v${c.v || ''} ${c.carried ? 'carried' : ''}`}>{c.v ? MARK[c.v] : <span className="muted">-</span>}{c.carried && '＊'}</td>;
+                  return <td key={o.id} className={`mx ${c.carried ? 'draft' : `v${c.v || ''}`}`}>{c.v ? MARK[c.v] : <span className="muted">-</span>}{c.carried && <small> 下書き</small>}</td>;
                 })}
               </tr>
             ))}
             <tr className="sum">
               <td>○の数</td>
-              {opts.map(o => <td key={o.id}>{rows.filter(u => cell(o, u).v === 'o').length}</td>)}
+              {opts.map(o => <td key={o.id}>{rows.filter(u => { const c = cell(o, u); return c.v === 'o' && !c.carried; }).length}</td>)}
             </tr>
           </tbody>
         </table>
       </div>
-      {anyCarried && <p className="muted" style={{ margin: 0, fontSize: 12 }}>＊はほかの日程調整で答えた、同じ日・同じ時間帯の空きです（この日程調整ではまだ答えていません）。</p>}
+      {anyCarried && <p className="muted" style={{ margin: 0, fontSize: 12 }}>「下書き」は、あなたがほかの日程調整で答えた内容です。あなたにだけ見えていて、数には入りません。押して確定すると、この日程調整の回答になります。</p>}
     </div>
   );
 }

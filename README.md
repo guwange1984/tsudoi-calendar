@@ -21,7 +21,7 @@ Discordのサークル向け、会員制の予定共有カレンダーです。
 
 ## セットアップ
 
-1. Supabase でプロジェクトを作り、SQL Editor で次の8つを順に実行する
+1. Supabase でプロジェクトを作り、SQL Editor で次の9つを順に実行する
    - `supabase/migrations/0001_init.sql`
    - `supabase/migrations/0002_discord_dispatch.sql`
    - `supabase/migrations/0003_grants.sql`
@@ -30,6 +30,7 @@ Discordのサークル向け、会員制の予定共有カレンダーです。
    - `supabase/migrations/0006_answer_status.sql`
    - `supabase/migrations/0007_backfill_private_answers.sql`
    - `supabase/migrations/0008_open_answers.sql`
+   - `supabase/migrations/0009_per_poll_answers.sql`
 2. Discord Developer Portal でアプリを作り、OAuth2 の Redirect に
    `https://<SupabaseのプロジェクトURL>/auth/v1/callback` を登録する
 3. Supabase の Authentication → Providers → Discord を有効にし、Client ID と Client Secret を入れる

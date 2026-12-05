@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import type { Circle, CircleSecret, Notification } from '@/lib/types';
 import {
-  answered, at, errMsg, firstName, fmtDT, inviteLink, inviteMessage, nameOf, parse, roleIn, tm, votingClosed, yesCount,
+  answered, at, errMsg, firstName, fmt, fmtDT, inviteLink, inviteMessage, nameOf, parse, roleIn, tm, votingClosed, yesCount,
 } from '@/lib/util';
 import { ArmButton, Avatar, copyText, useApp } from './ctx';
 import { GroupsPanel } from './Groups';
@@ -135,7 +135,12 @@ function scheduled(circle: Circle, data: ReturnType<typeof useApp>['data']): Sch
   const members = data.members.filter(m => m.circle_id === circle.id);
   const nag = (has: (u: string) => boolean) => members.filter(m => !has(m.user_id)).map(m => '@' + firstName(nameOf(data, m.user_id))).join(' ');
   for (const e of data.events.filter(x => x.circle_id === circle.id && x.audience_all)) {
-    if (circle.notify_day_before) { const a = parse(e.date); a.setDate(a.getDate() - 1); a.setHours(20, 0); push(a, `⏰ 明日は「${e.title}」です（${tm(e.start_time, e.end_time)}${e.place ? '・' + e.place : ''}）。参加 ${yesCount(data, e.id)}人${e.capacity ? `／定員${e.capacity}人` : ''}`); }
+    const body = `「${e.title}」（${fmt(e.date)} ${tm(e.start_time, e.end_time)}${e.place ? '・' + e.place : ''}）。参加 ${yesCount(data, e.id)}人${e.capacity ? `／定員${e.capacity}人` : ''}`;
+    const before = (daysBefore: number, h: number) => { const a = parse(e.date); a.setDate(a.getDate() - daysBefore); a.setHours(h, 0); return a; };
+    if (circle.notify_week_before) push(before(7, 12), `📆 1週間後は${body}`);
+    if (circle.notify_3days_before) push(before(3, 12), `📆 3日後は${body}`);
+    if (circle.notify_day_before) push(before(1, 20), `⏰ 明日は${body}`);
+    if (circle.notify_day_of && (!e.start_time || e.start_time > '08:00')) push(before(0, 8), `☀️ 今日は${body}`);
     if (circle.notify_hour_before && e.start_time) push(new Date(at(e.date, e.start_time).getTime() - 36e5), `⏰ まもなく「${e.title}」が始まります（${e.start_time}〜）`);
     if (circle.notify_nudge && e.rsvp_by) {
       const a = parse(e.rsvp_by); a.setDate(a.getDate() - 1); a.setHours(20, 0);
@@ -155,7 +160,10 @@ function scheduled(circle: Circle, data: ReturnType<typeof useApp>['data']): Sch
 const TOGGLES: [keyof Circle, string, string][] = [
   ['notify_new_event', '新しい予定を投稿する', '予定が作られたら、日時と場所をチャンネルに流します'],
   ['notify_new_poll', '日程調整・投票の開始を知らせる', '新しい日程調整や投票ができたら知らせます'],
-  ['notify_day_before', '前日の夜にリマインドする', '前日20時に、翌日の予定と参加人数を流します'],
+  ['notify_week_before', '1週間前にリマインドする', '1週間前の12時に、予定と参加予定の人を流します'],
+  ['notify_3days_before', '3日前にリマインドする', '3日前の12時に流します'],
+  ['notify_day_before', '前日の夜にリマインドする', '前日20時に、翌日の予定と参加予定の人を流します'],
+  ['notify_day_of', '当日の朝にリマインドする', '当日の朝8時に流します（8時より前に始まる予定は除く）'],
   ['notify_hour_before', '始まる1時間前にリマインドする', '開始時刻が決まっている予定だけ'],
   ['notify_nudge', '締め切り前日に、未回答の人へ声をかける', '出欠や日程調整・投票の締め切り前日に、まだの人をメンションします'],
 ];

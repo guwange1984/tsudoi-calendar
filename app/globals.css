@@ -452,3 +452,7 @@ table.matrix tr.sum td{font-weight:700;font-variant-numeric:tabular-nums;border-
 .banner{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:var(--danger-soft);color:var(--fg);border:1px solid color-mix(in srgb,var(--danger) 35%,transparent);border-radius:12px;padding:10px 14px;font-size:14px}
 .banner b{color:var(--danger)}
 #pending-list{scroll-margin-top:72px}
+.vote button.draft{outline:1.5px dashed currentColor;outline-offset:-4px;color:var(--fg)}
+table.matrix td.draft{color:var(--muted);font-weight:500;background:repeating-linear-gradient(45deg,transparent 0 6px,var(--surface-2) 6px 12px)}
+table.matrix td.draft small{font-size:10.5px}
+.wb-av.draft{border-style:dashed;color:var(--muted);background:transparent}

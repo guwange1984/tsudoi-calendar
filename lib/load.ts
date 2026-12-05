@@ -27,7 +27,7 @@ export async function loadData(meId: string): Promise<Data> {
     sb.from('availability_share').select('id,availability_id,poll_id,user_id,group_id'),
     sb.from('poll_answers').select('poll_id,user_id'),
     sb.rpc('my_poll_status'),
-    sb.from('poll_answer_slots').select('poll_id,user_id,date,slot'),
+    sb.from('poll_answer_slots').select('poll_id,user_id,date,slot,value'),
   ]);
   const err = [profiles, circles, members, events, responses, polls, options, votes, personal, groups, groupMembers, pollAud, eventAud, auds, avail, shares, answers, status, aslots].find(r => r.error);
   if (err?.error) throw err.error;

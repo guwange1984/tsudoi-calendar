@@ -5,7 +5,7 @@ import { keyKind, projectHost } from '@/lib/supabase/env';
 import { loadData, migrationHint, signInWithDiscord } from '@/lib/load';
 import type { Circle, Data } from '@/lib/types';
 import {
-  answerState, answered, answeredHere, busyOf, circleVar, clashes, fmt, myAvail, optionWhen, tm, errMsg, fmtDT, isFull, myCircles, myStatus, off, optionsOf, parse, roleIn,
+  answerState, answered, busyOf, circleVar, clashes, fmt, myAnswerHere, myDraft, optionWhen, tm, errMsg, fmtDT, isFull, myCircles, myStatus, off, optionsOf, parse, roleIn,
   rsvpClosed, votingClosed, waitlist, yesCount,
 } from '@/lib/util';
 import { AppCtx, Avatar, useApp, type Ctx, type Tab, type View } from './ctx';
@@ -192,9 +192,10 @@ function candidateStatus(data: Data, pollId: string, o: Data['options'][number])
     const v = data.votes.find(x => x.option_id === o.id && x.user_id === data.meId)?.value;
     return v ? <span className="st none">回答済み {M[v]}</span> : <span className="st todo">未回答</span>;
   }
-  const a = myAvail(data, o.date!, o.slot);
-  if (a && answeredHere(data, pollId, o.date!, o.slot)) return <span className="st none">回答済み {M[a.value]}</span>;
-  if (a) return <span className="st maybe">ほかで回答 {M[a.value]}</span>;
+  const v = myAnswerHere(data, pollId, o.date!, o.slot);
+  if (v) return <span className="st none">回答済み {M[v]}</span>;
+  const d = myDraft(data, pollId, o.date!, o.slot);
+  if (d) return <span className="st maybe">下書き {M[d]}</span>;
   return <span className="st todo">未回答</span>;
 }
 

@@ -4,7 +4,7 @@ import { supabase } from '@/lib/supabase/client';
 import type { EventRow, Poll } from '@/lib/types';
 import {
   SLOTS, audienceText, audienceUsers, busyOf, canManage, circleVar, errMsg, firstName, fmt, hm, iso, mins, myCircles,
-  nameOf, optionWhen, optionsOf, parse, responsesOf, votingClosed,
+  myDraft, nameOf, optionWhen, optionsOf, parse, pollAnswersAt, responsesOf, votingClosed,
 } from '@/lib/util';
 import { ArmButton, useApp } from './ctx';
 import { EventModal } from './EventParts';
@@ -40,9 +40,13 @@ export default function WeekBoard({ circleId, embedded }: { circleId?: string; e
   const { data, reload, toast, open } = useApp();
   const mine = new Set(myCircles(data).map(c => c.id));
   const today = iso(new Date());
-  const inScope = (cid: string) => mine.has(cid) && (!circleId || cid === circleId);
-  const polls = data.polls.filter(p => inScope(p.circle_id) && p.kind === 'date' && !p.decided_option_id && optionsOf(data, p.id).some(o => o.slot));
-  const events = data.events.filter(e => inScope(e.circle_id) && e.date >= addDays(today, -1)).sort((a, b) => (a.date + (a.start_time || '')).localeCompare(b.date + (b.start_time || '')));
+  // サークルの中で開いたときも、ほかのサークルの日程調整・予定を重ねられるように全部並べる（そのサークルのものを先に）
+  const inScope = (cid: string) => mine.has(cid);
+  const first = (cid: string) => (circleId && cid === circleId ? 0 : 1);
+  const polls = data.polls.filter(p => inScope(p.circle_id) && p.kind === 'date' && !p.decided_option_id && optionsOf(data, p.id).some(o => o.slot))
+    .sort((a, b) => first(a.circle_id) - first(b.circle_id));
+  const events = data.events.filter(e => inScope(e.circle_id) && e.date >= addDays(today, -1))
+    .sort((a, b) => first(a.circle_id) - first(b.circle_id) || (a.date + (a.start_time || '')).localeCompare(b.date + (b.start_time || '')));
   const [mainKey, setMainKey] = useState<Key | null>(polls[0] ? `poll:${polls[0].id}` : null);
   const [subs, setSubs] = useState<Key[]>([]);
   const [start, setStart] = useState(() => {
@@ -192,7 +196,7 @@ export default function WeekBoard({ circleId, embedded }: { circleId?: string; e
 
         <div className="wb-main">
           <section className="panel wb-panel">
-            <div className="wb-band" style={{ ['--bd' as string]: 'var(--c1)' }}>③ カレンダー<small>あなたの予定と、あなたに見せてもらっている空きが入ります</small></div>
+            <div className="wb-band" style={{ ['--bd' as string]: 'var(--c1)' }}>③ カレンダー<small>あなたの予定と、メインの日程調整での回答が入ります</small></div>
             <div className="calnav">
               <button className="btn sm" onClick={() => setStart(addDays(start, -7))} aria-label="前の週">‹ 前の週</button>
               <h2 style={{ minWidth: 0, fontSize: 16 }}>{fmt(days[0])} 〜 {fmt(days[6])}</h2>
@@ -238,10 +242,12 @@ export default function WeekBoard({ circleId, embedded }: { circleId?: string; e
           const isMain = mainCells.has(key);
           const subsHere = subInfo.filter(s => s.cells.has(key));
           const overlap = isMain && subsHere.length > 0;
-          const avail = data.availability.filter(a => a.date === d && a.slot === slot);
+          const mainOpt = mainPoll && optionsOf(data, mainPoll.id).find(o => o.date === d && o.slot === slot);
+          // メインの日程調整での回答（名前つき）と、まだ答えていない自分の下書き
+          const avail = mainPoll ? pollAnswersAt(data, mainPoll.id, d, slot) : [];
+          const draft = mainPoll && mainOpt && !avail.some(x => x.user_id === data.meId) ? myDraft(data, mainPoll.id, d, slot) : undefined;
           const busyHere = busy.byCell[key] || [];
           const atSub = new Set(subsHere.flatMap(s => s.attendees));
-          const mainOpt = mainPoll && optionsOf(data, mainPoll.id).find(o => o.date === d && o.slot === slot);
           const isSel = sel && ck(sel) === key;
           return (
             <button key={key} className={`wb-cell ${slot === 0 ? 'out' : ''} ${isMain ? 'main' : ''} ${isSel ? 'sel' : ''}`} onClick={() => setSel(c)} aria-label={`${fmt(d)} ${label}`}>
@@ -250,8 +256,9 @@ export default function WeekBoard({ circleId, embedded }: { circleId?: string; e
               {mainEvent && isMain && <span className="wb-tag" style={{ ['--tc' as string]: 'var(--accent)' }}>{slot === 0 ? `${hm(mainEvent.start_time)} ` : ''}{mainEvent.title}</span>}
               {subsHere.map(s => <span key={s.k} className="wb-tag" style={{ ['--tc' as string]: s.color }}>{s.isPoll ? '候補：' : ''}{s.title}</span>)}
               {busyHere.map((b, i) => <span key={i} className="wb-busy" title={`${b.time} ${b.title}`}>{slot === 0 ? `${b.time} ` : ''}{b.title}</span>)}
+              {draft && <span className="wb-av draft" title="ほかの日程調整での回答（あなただけに見える下書き）"><span className="wfull">下書き</span><span className="wshort">下</span>{MARK[draft]}</span>}
               {avail.map(a => (
-                <span key={a.id} className={`wb-av v${a.value}`}>
+                <span key={a.user_id} className={`wb-av v${a.value}`}>
                   {atSub.has(a.user_id) && '⚠'}<span className="wfull">{a.user_id === data.meId ? 'あなた' : firstName(nameOf(data, a.user_id))}</span><span className="wshort">{(a.user_id === data.meId ? 'あなた' : nameOf(data, a.user_id)).slice(0, 1)}</span>{MARK[a.value]}
                 </span>
               ))}
@@ -279,13 +286,13 @@ export default function WeekBoard({ circleId, embedded }: { circleId?: string; e
         </div>
       );
     }
-    const avail = data.availability.filter(a => a.date === sel.date && a.slot === sel.slot);
+    const avail = mainPoll ? pollAnswersAt(data, mainPoll.id, sel.date, sel.slot) : [];
     return (
       <div style={{ display: 'grid', gap: 10 }}>
         <div><b className="wb-title">{fmt(sel.date)} {slotLabel}</b></div>
         {subsHere.length > 0 && <div className="audline">重ねている予定：<b>{subsHere.map(s => s.title).join('、')}</b></div>}
         {(busy.byCell[key] || []).length > 0 && <div className="audline">あなたの予定：<b>{busy.byCell[key].map(b => `${b.time} ${b.title}`).join('、')}</b></div>}
-        <div className="audline">見えている空き：<b>{avail.length ? avail.map(a => `${a.user_id === data.meId ? 'あなた' : nameOf(data, a.user_id)}${MARK[a.value]}`).join('、') : 'なし'}</b></div>
+        <div className="audline">「{mainPoll?.title || 'メイン'}」での回答：<b>{avail.length ? avail.map(a => `${a.user_id === data.meId ? 'あなた' : nameOf(data, a.user_id)}${MARK[a.value]}`).join('、') : 'なし'}</b></div>
         {sel.slot === 0 && <p className="muted" style={{ margin: 0, fontSize: 13 }}>6つの時間帯のどれにも入らない時刻の予定です。日程調整の候補にはできません。</p>}
         {mainPoll && canManage(data, mainPoll) && !votingClosed(mainPoll) && sel.slot > 0 && (
           <div className="row"><button className="btn sm" onClick={() => addCandidate(mainPoll, sel)}>この枠を「{mainPoll.title}」の候補に足す</button></div>
