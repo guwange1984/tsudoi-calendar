@@ -34,6 +34,12 @@ export function DateRows({ p, onBusy }: { p: Poll; onBusy?: (b: boolean) => void
   const mine = (o: PollOption): Val | undefined =>
     o.slot ? myAvail(data, o.date!, o.slot)?.value : (votes.find(v => v.option_id === o.id && v.user_id === data.meId)?.value as Val | undefined);
 
+  // 「自分だけ」に見せている自分の空き
+  const isPrivate = (o: PollOption) => {
+    if (!o.slot) return false;
+    const a = myAvail(data, o.date!, o.slot);
+    return !!a && (a.private || !data.availShares.some(x => x.availability_id === a.id));
+  };
   // ほかの日程調整から引き継いだだけの空き（この日程調整ではまだ答えていない）
   const carried = (o: PollOption) => !!o.slot && !!mine(o) && !answeredHere(data, p.id, o.date!, o.slot);
 
@@ -72,6 +78,7 @@ export function DateRows({ p, onBusy }: { p: Poll; onBusy?: (b: boolean) => void
               <span className="dl">{w.label}</span>
               {cl.length > 0 && <div className="cw">⚠ {cl.map(b => b.title).join('、')}と重なります</div>}
               {cr && <div className="carried-note">ほかの日程調整で答えた空きです。同じ印を押すと、この日程調整でも回答したことになります</div>}
+              {isPrivate(o) && <div className="carried-note">🔒 あなたの回答は「自分だけ」に見せる設定です（数字を押すと変えられます）</div>}
             </div>
             <button type="button" className="dcnt linkish" aria-label="この枠の回答を見る" onClick={() => open(<SlotDetail pollId={p.id} optionId={o.id} />)}>
               <span>○<b>{counts[i].o}</b></span><span>△<b>{counts[i].t}</b></span><span>×<b>{counts[i].x}</b></span>
@@ -117,7 +124,19 @@ export function SlotDetail({ pollId, optionId }: { pollId: string; optionId: str
   const [scope, setScope] = useState<'poll' | 'listed' | 'self'>(st.kind === 'listed' ? 'listed' : st.kind === 'self' && a ? 'self' : 'poll');
   const [users, setUsers] = useState<string[]>(st.users);
   const [saving, setSaving] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   if (!p || !o) return <p className="muted">この候補は見つかりません。</p>;
+  // いまこの回答が見えている相手
+  const myShares = a ? data.availShares.filter(s => s.availability_id === a.id) : [];
+  const nowPrivate = !!a && (a.private || myShares.length === 0);
+  const seenBy = [
+    ...myShares.filter(s => s.poll_id).map(s => { const pp = data.polls.find(x => x.id === s.poll_id); return pp ? `「${pp.title}」の相手` : '（いまは見られない日程調整）の相手'; }),
+    ...myShares.filter(s => s.user_id).map(s => nameOf(data, s.user_id)),
+    ...myShares.filter(s => s.group_id).map(s => { const g = data.groups.find(x => x.id === s.group_id); return g ? `グループ「${g.name}」` : '非公開のグループ'; }),
+  ];
+  // 「自分だけ」だった回答を、ほかの人に見える状態に変える保存か
+  const widening = nowPrivate && !!val && scope !== 'self';
+  const wideningTo = scope === 'poll' ? `「${p.title}」の相手（${audienceUsers(data, 'poll', p).length}人）` : users.map(u => nameOf(data, u)).join('、') || '選んだ人';
   const w = optionWhen(o);
   const people = audienceUsers(data, 'poll', p);
   const closed = votingClosed(p);
@@ -126,6 +145,8 @@ export function SlotDetail({ pollId, optionId }: { pollId: string; optionId: str
 
   async function save() {
     if (!o!.slot) return;
+    if (widening && !confirming) { setConfirming(true); return; }
+    setConfirming(false);
     setSaving(true);
     const { error } = await supabase().rpc('set_availability', {
       p_poll: p!.id, p_date: o!.date, p_slot: o!.slot, p_value: val || null, p_scope: val ? scope : null,
@@ -153,6 +174,7 @@ export function SlotDetail({ pollId, optionId }: { pollId: string; optionId: str
       </section>
       {o.slot && (
         <section className="sec"><h3>あなたの回答</h3>
+          {a && <div className="audline">いまこの回答が見えている相手：<b>{nowPrivate ? '自分だけ' : seenBy.join('、')}</b></div>}
           <div className="rsvp">
             {(['o', 't', 'x'] as const).map(v => (
               <button key={v} type="button" className={`${v === 'o' ? 'yes' : v === 't' ? 'maybe' : 'no'} ${val === v ? 'on' : ''}`} disabled={closed}
@@ -182,7 +204,13 @@ export function SlotDetail({ pollId, optionId }: { pollId: string; optionId: str
             </>
           )}
           <p className="muted" style={{ margin: 0, fontSize: 12 }}>この回答は「{w.label.replace(/（.*）$/, '')}」の空きとして保存され、同じ枠を候補にしたほかの日程調整でも数えられます。</p>
-          <div className="fa"><button type="button" className="btn primary" disabled={saving || closed || (!val && !a)} onClick={save}>{val ? '保存する' : '回答を消す'}</button></div>
+          {confirming && widening && (
+            <div className="warn">この枠の回答は、いま「自分だけ」に見せる設定です。保存すると、{wideningTo}にも見えるようになります。同じ日・同じ時間帯を候補にしたほかの日程調整でも、その人たちには見えます。よければもう一度「保存する」を押してください。</div>
+          )}
+          <div className="fa">
+            {confirming && <button type="button" className="btn ghost" onClick={() => setConfirming(false)}>やめる</button>}
+            <button type="button" className="btn primary" disabled={saving || closed || (!val && !a)} onClick={save}>{val ? (confirming ? 'もう一度押すと保存' : '保存する') : '回答を消す'}</button>
+          </div>
         </section>
       )}
     </>

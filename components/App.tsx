@@ -2,10 +2,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import { keyKind, projectHost } from '@/lib/supabase/env';
-import { loadData, signInWithDiscord } from '@/lib/load';
+import { loadData, migrationHint, signInWithDiscord } from '@/lib/load';
 import type { Circle, Data } from '@/lib/types';
 import {
-  answerState, answered, busyOf, circleVar, clashes, optionWhen, errMsg, fmtDT, isFull, myCircles, myStatus, off, optionsOf, parse, roleIn,
+  answerState, answered, answeredHere, busyOf, circleVar, clashes, myAvail, optionWhen, errMsg, fmtDT, isFull, myCircles, myStatus, off, optionsOf, parse, roleIn,
   rsvpClosed, votingClosed, waitlist, yesCount,
 } from '@/lib/util';
 import { AppCtx, Avatar, useApp, type Ctx, type Tab, type View } from './ctx';
@@ -82,6 +82,12 @@ export default function App() {
         <section className="panel">
           <h2>読み込めませんでした</h2>
           <div className="warn">{loadErr}</div>
+          {migrationHint(loadErr) && (
+            <p className="note" style={{ margin: 0 }}>
+              データベースの更新がまだのようです。Supabase の SQL Editor で <b>supabase/migrations/{migrationHint(loadErr)}</b> を実行してから、「もう一度読み込む」を押してください。
+              実行済みなら、SQL Editor で <code>notify pgrst, &apos;reload schema&apos;;</code> を実行してみてください。
+            </p>
+          )}
           <p className="hint">管理者向けの確認情報<br />接続先：{projectHost()}<br />キーの種類：{keyKind()}<br />表示日時：{fmtDT(new Date())}</p>
           <div className="row">
             <button className="btn primary" onClick={() => reload()}>もう一度読み込む</button>
@@ -170,12 +176,25 @@ function pollCandidates(data: Data, polls: Data['polls'], withSub: boolean, open
         // 「翌1–3時」の候補も、カレンダーでは前日の夜に並べる
         key: `${p.id}-${o.id}`, date: o.date!, start: w.start, end: null, title: '候補：' + p.title, cls: 'poll',
         sub: withSub ? c.name : undefined, clash: clashes({ date: w.date, start: w.start, end: w.end }, busy),
-        status: <>{!p.audience_all && <span className="st wait">🔒 限定</span>}{answered(data, p) ? <span className="st none">回答済み</span> : <span className="st todo">未回答</span>}</>,
+        status: <>{!p.audience_all && <span className="st wait">🔒 限定</span>}{candidateStatus(data, p.id, o)}</>,
         onOpen: () => open(<PollCard id={p.id} showCircle inModal />),
       });
     }
   }
   return out;
+}
+
+/** 候補ひとつごとの自分の回答：この日程調整で答えた／ほかの日程調整で答えた空き／未回答 */
+function candidateStatus(data: Data, pollId: string, o: Data['options'][number]) {
+  const M = { o: '○', t: '△', x: '×', pick: '✓' } as const;
+  if (!o.slot) {
+    const v = data.votes.find(x => x.option_id === o.id && x.user_id === data.meId)?.value;
+    return v ? <span className="st none">回答済み {M[v]}</span> : <span className="st todo">未回答</span>;
+  }
+  const a = myAvail(data, o.date!, o.slot);
+  if (a && answeredHere(data, pollId, o.date!, o.slot)) return <span className="st none">回答済み {M[a.value]}</span>;
+  if (a) return <span className="st maybe">ほかで回答 {M[a.value]}</span>;
+  return <span className="st todo">未回答</span>;
 }
 
 function CircleView({ circle, ui, setUi, move }: ViewProps & { circle: Circle }) {

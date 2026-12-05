@@ -70,3 +70,17 @@ export async function signInWithDiscord(next = '/') {
     options: { redirectTo: `${origin}/auth/callback?next=${encodeURIComponent(next)}`, scopes: 'identify' },
   });
 }
+
+/** 「データベースの更新がまだ」のときに、どのファイルを実行すればよいかを返す */
+export function migrationHint(msg: string): string | null {
+  const m = msg || '';
+  const missing = /schema cache|does not exist|Could not find/i.test(m);
+  if (!missing) return null;
+  const files: [RegExp, string][] = [
+    [/my_poll_status|poll_answer_slots/, '0006_answer_status.sql'],
+    [/availability|set_availability|poll_answers/, '0005_availability.sql'],
+    [/circle_groups|circle_group_members|poll_audience|event_audience|my_audiences|audience_all/, '0004_audience.sql'],
+  ];
+  const hit = files.find(([re]) => re.test(m));
+  return hit ? hit[1] : '最新のファイル';
+}
