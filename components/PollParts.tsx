@@ -10,7 +10,7 @@ import { ArmButton, useApp } from './ctx';
 import { TimeSelect } from './Calendar';
 import { EventModal } from './EventParts';
 import { AudiencePicker, LimitedBadge, audienceError, saveAudience } from './Audience';
-import { AnswerStatus, CandidatesForm, DateRows, PollAudienceForm } from './PollDate';
+import { AnswerMatrix, AnswerStatus, CandidatesForm, DateRows, PollAudienceForm } from './PollDate';
 
 function Deadline({ p }: { p: Poll }) {
   if (!p.deadline) return null;
@@ -81,9 +81,11 @@ export function PollCard({ id, showCircle, inModal }: { id: string; showCircle?:
             {p.decided_event_id && data.events.some(e => e.id === p.decided_event_id) &&
               <button className="btn sm" onClick={() => open(<EventModal id={p.decided_event_id!} />)}>予定を見る</button>}
           </div>
-          {op?.slot && p.decided_event_id && myAvail(data, op.date!, op.slot) && !myStatus(data, p.decided_event_id) && data.events.some(e => e.id === p.decided_event_id) && (
+          {p.decided_event_id && !myStatus(data, p.decided_event_id) && data.events.some(e => e.id === p.decided_event_id) && (
             <div className="warn" style={{ background: 'var(--maybe-soft)', color: 'var(--fg)' }}>
-              この枠にあなたも回答していましたが、主催者には見せていなかったので、出欠は自動で入っていません。参加するなら、予定を開いて出欠を回答してください。
+              {op?.slot && myAvail(data, op.date!, op.slot)
+                ? 'この枠の空きは、ほかの日程調整で答えたものだったので、出欠は自動で入っていません。参加するなら、出欠を回答してください。'
+                : 'あなたの出欠はまだです。参加するかどうか回答してください。'}
               <div style={{ marginTop: 8 }}><button className="btn sm primary" onClick={() => open(<EventModal id={p.decided_event_id!} />)}>出欠を回答する</button></div>
             </div>
           )}
@@ -94,10 +96,11 @@ export function PollCard({ id, showCircle, inModal }: { id: string; showCircle?:
       <article className={`poll ${inModal ? 'inmodal' : ''}`}>
         {head(closed ? <span className="st none">締め切り・決定待ち</span> : (() => { const a = answerState(data, p); return a.state === 'done' ? <span className="st none">記入済み</span> : a.state === 'partial' ? <span className="st maybe">途中（{a.answered}/{a.total}）</span> : <span className="st todo">未記入</span>; })())}
         <DateRows p={p} />
+        <AnswerMatrix p={p} />
         <AnswerStatus p={p} />
-        <p className="muted" style={{ margin: 0, fontSize: 12 }}>○△×の数は、あなたに見せている人の回答だけを数えています。数字を押すと、その枠の回答と「見せる相手」の設定が開きます。</p>
+        <p className="muted" style={{ margin: 0, fontSize: 12 }}>○△×の数字や表の日付を押すと、その枠の回答が名前つきで開きます。</p>
         <div className="pfoot">
-          <span className="muted">作成：{nameOf(data, p.created_by)}{mgr && '。「この日に決定」で予定が作られ、あなたに見えている○の人は「参加」、△の人は「未定」として入ります。見せる相手もそのまま引き継ぎます。'}</span>
+          <span className="muted">作成：{nameOf(data, p.created_by)}{mgr && '。「この日に決定」で予定が作られ、この日程調整で○と答えた人は「参加」、△の人は「未定」として入ります。見せる相手もそのまま引き継ぎます。'}</span>
           {mgr && (
             <span className="row">
               {!closed && <button className="btn sm" onClick={() => open(<PollAudienceForm pollId={p.id} />)}>調整相手を変える</button>}

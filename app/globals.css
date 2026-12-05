@@ -439,3 +439,16 @@ img{max-width:100%}
   .wb-tag,.wb-busy,.wb-fine,.wb-warn{font-size:9.5px}
   .wb-tag{border-left-width:2px;padding:0 2px}
 }
+table.matrix th{vertical-align:bottom}
+table.matrix th .linkish{font-size:12px;line-height:1.3;color:var(--fg);font-weight:600}
+table.matrix th small{font-weight:400;color:var(--muted)}
+table.matrix td.mx{font-size:15px;font-weight:700}
+table.matrix td.vo{background:var(--yes-soft);color:var(--yes)}
+table.matrix td.vt{background:var(--maybe-soft);color:var(--maybe)}
+table.matrix td.vx{background:var(--no-soft);color:var(--no)}
+table.matrix td.carried{opacity:.6;font-weight:500}
+table.matrix tr.me td:first-child{font-weight:700}
+table.matrix tr.sum td{font-weight:700;font-variant-numeric:tabular-nums;border-top:2px solid var(--line)}
+.banner{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:var(--danger-soft);color:var(--fg);border:1px solid color-mix(in srgb,var(--danger) 35%,transparent);border-radius:12px;padding:10px 14px;font-size:14px}
+.banner b{color:var(--danger)}
+#pending-list{scroll-margin-top:72px}

@@ -5,7 +5,7 @@ import { keyKind, projectHost } from '@/lib/supabase/env';
 import { loadData, migrationHint, signInWithDiscord } from '@/lib/load';
 import type { Circle, Data } from '@/lib/types';
 import {
-  answerState, answered, answeredHere, busyOf, circleVar, clashes, myAvail, optionWhen, errMsg, fmtDT, isFull, myCircles, myStatus, off, optionsOf, parse, roleIn,
+  answerState, answered, answeredHere, busyOf, circleVar, clashes, fmt, myAvail, optionWhen, tm, errMsg, fmtDT, isFull, myCircles, myStatus, off, optionsOf, parse, roleIn,
   rsvpClosed, votingClosed, waitlist, yesCount,
 } from '@/lib/util';
 import { AppCtx, Avatar, useApp, type Ctx, type Tab, type View } from './ctx';
@@ -126,6 +126,7 @@ export default function App() {
         <button className="cpill add" onClick={() => setModal(<AddCircle />)}>＋ サークルを追加</button>
       </div></nav>
       <main className="wrap">
+        <PendingBanner data={data} onGo={() => { ctx.go('my'); setTimeout(() => document.getElementById('pending-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); }} />
         {mine.length === 0 && view === 'my' && (
           <div className="alert" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
             まだサークルに入っていません。招待リンクを押すか、「＋ サークルを追加」から参加・作成してください。
@@ -206,6 +207,8 @@ function CircleView({ circle, ui, setUi, move }: ViewProps & { circle: Circle })
   const unans = cps.filter(p => !votingClosed(p) && !answered(data, p)).length;
   const tab = ui.tab;
   const setTab = (t: Tab) => setUi(u => ({ ...u, tab: t }));
+  const [pollView, setPollView] = useState<'list' | 'cal'>(() => load<'list' | 'cal'>('tsudoi-pollview', 'list'));
+  const choosePollView = (v: 'list' | 'cal') => { setPollView(v); store('tsudoi-pollview', v); };
   let body: ReactNode;
   if (tab === 'cal') {
     const items: Item[] = data.events.filter(e => e.circle_id === circle.id).map(e => ({
@@ -231,6 +234,8 @@ function CircleView({ circle, ui, setUi, move }: ViewProps & { circle: Circle })
         <MonthList y={ui.y} m={ui.m} items={items} title="この月の予定" />
       </>
     );
+  } else if (tab === 'poll' && pollView === 'cal') {
+    body = <WeekBoard circleId={circle.id} embedded />;
   } else if (tab === 'poll') {
     const ps = [...cps].sort((a, b) => Number(votingClosed(a)) - Number(votingClosed(b)));
     body = <div className="polls">{ps.length ? ps.map(p => <PollCard key={p.id} id={p.id} />)
@@ -253,8 +258,37 @@ function CircleView({ circle, ui, setUi, move }: ViewProps & { circle: Circle })
         <button className={tab === 'news' ? 'on' : ''} onClick={() => setTab('news')}>Discordお知らせ</button>
         <button className={tab === 'mem' ? 'on' : ''} onClick={() => setTab('mem')}>メンバー・招待</button>
       </div>
+      {tab === 'poll' && (
+        <div className="seg" role="radiogroup" aria-label="表示">
+          <label><input type="radio" name="pv" checked={pollView === 'list'} onChange={() => choosePollView('list')} /><span>一覧</span></label>
+          <label><input type="radio" name="pv" checked={pollView === 'cal'} onChange={() => choosePollView('cal')} /><span>カレンダー</span></label>
+        </div>
+      )}
       {body}
     </>
+  );
+}
+
+/** これからの予定のうち、自分に見えていて出欠をまだ答えていないもの */
+function rsvpPending(data: Data) {
+  const mine = new Set(myCircles(data).map(c => c.id));
+  const t = off(0);
+  return data.events.filter(e => mine.has(e.circle_id) && e.date >= t && !myStatus(data, e.id) && !rsvpClosed(e))
+    .sort((a, b) => (a.date + (a.start_time || '')).localeCompare(b.date + (b.start_time || '')));
+}
+
+/** 画面の上に出す「未回答があります」のお知らせ */
+function PendingBanner({ data, onGo }: { data: Data; onGo: () => void }) {
+  const mine = new Set(myCircles(data).map(c => c.id));
+  const polls = data.polls.filter(p => mine.has(p.circle_id) && !votingClosed(p) && !answered(data, p)).length;
+  const events = rsvpPending(data).length;
+  if (!polls && !events) return null;
+  const parts = [polls ? `日程調整・投票 ${polls}件` : '', events ? `予定の出欠 ${events}件` : ''].filter(Boolean).join('・');
+  return (
+    <div className="banner" role="status">
+      <span><b>未回答の日程があります！</b>（{parts}）</span>
+      <button className="btn sm primary" onClick={onGo}>回答する</button>
+    </div>
   );
 }
 
@@ -282,6 +316,7 @@ function MyView({ ui, setUi, move }: ViewProps) {
   const ops = data.polls.filter(p => ids.has(p.circle_id) && !votingClosed(p)).sort((a, b) => Number(answered(data, a)) - Number(answered(data, b)));
   if (ui.showPoll) items.push(...pollCandidates(data, ops, true, open));
   const unans = ops.filter(p => !answered(data, p)).length;
+  const rsvpTodo = rsvpPending(data);
   const monthClash = monthItems(items, ui.y, ui.m).filter(i => i.cls !== 'poll' && i.clash?.length).length;
   return (
     <>
@@ -303,8 +338,19 @@ function MyView({ ui, setUi, move }: ViewProps) {
         <label className="check"><input type="checkbox" checked={ui.showPoll} onChange={() => setUi(u => ({ ...u, showPoll: !u.showPoll }))} />候補日を表示</label>
       </div>
       <MonthGrid y={ui.y} m={ui.m} items={items} onAdd={d => open(<PersonalForm date={d} />)} />
-      <section className="list">
-        <h3>回答待ちの日程調整・投票{unans > 0 && <small>未回答 {unans}件</small>}</h3>
+      <section className="list" id="pending-list">
+        <h3>回答待ち{unans + rsvpTodo.length > 0 && <small>未回答 {unans + rsvpTodo.length}件</small>}</h3>
+        {rsvpTodo.map(e => {
+          const c = data.circles.find(x => x.id === e.circle_id)!;
+          return (
+            <button key={e.id} className="li pr" onClick={() => open(<EventModal id={e.id} />)}>
+              <span className="ti"><span className="sw" style={circleVar(c.color)} />
+                <span><span className="sub">{c.name}・予定の出欠・{fmt(e.date)} {tm(e.start_time, e.end_time)}</span><br />{e.title}</span>
+              </span>
+              <span className="sts"><span className="st todo">出欠を回答</span></span>
+            </button>
+          );
+        })}
         {ops.length ? ops.map(p => {
           const c = data.circles.find(x => x.id === p.circle_id)!;
           return (
@@ -315,7 +361,7 @@ function MyView({ ui, setUi, move }: ViewProps) {
               <span className="sts">{(() => { const a = answerState(data, p); return a.state === 'done' ? <span className="st none">回答済み</span> : a.state === 'partial' ? <span className="st maybe">途中 {a.answered}/{a.total}</span> : <span className="st todo">回答する</span>; })()}</span>
             </button>
           );
-        }) : <div className="empty">回答できる日程調整・投票はありません。</div>}
+        }) : rsvpTodo.length ? null : <div className="empty">回答待ちの日程調整・投票・予定はありません。</div>}
       </section>
       <MonthList y={ui.y} m={ui.m} items={items} title="この月のあなたの予定" />
     </>

@@ -100,8 +100,8 @@ export type AvailShare = { id: string; availability_id: string; poll_id: string 
 export type PollAnswer = { poll_id: string; user_id: string };
 /** 日程調整ごとの回答状況（何件中何件に、その日程調整で答えたか） */
 export type PollStatus = { poll_id: string; user_id: string; answered: number; total: number };
-/** 自分が「この日程調整で」答えた候補 */
-export type AnswerSlot = { poll_id: string; date: string; slot: number };
+/** 「この日程調整で」答えた候補（日程調整を見られる人には全員分が見える） */
+export type AnswerSlot = { poll_id: string; user_id: string; date: string; slot: number };
 
 export type Notification = { id: string; circle_id: string; body: string; created_at: string; sent_at: string | null };
 
@@ -127,5 +127,5 @@ export type Data = {
   availShares: AvailShare[];
   pollAnswers: PollAnswer[];
   pollStatus: PollStatus[];
-  myAnswerSlots: AnswerSlot[];
+  answerSlots: AnswerSlot[];
 };

@@ -72,9 +72,9 @@ export function answerState(data: Data, p: Poll, userId = data.meId): { state: '
   return { state: total > 0 && answered >= total ? 'done' : answered > 0 ? 'partial' : 'none', answered, total };
 }
 export function answered(data: Data, p: Poll, userId = data.meId) { return answerState(data, p, userId).state === 'done'; }
-/** 自分がこの日程調整で答えた候補か（ほかの日程調整から引き継いだだけの空きは false） */
-export function answeredHere(data: Data, pollId: string, date: string, slot: number) {
-  return data.myAnswerSlots.some(s => s.poll_id === pollId && s.date === date && s.slot === slot);
+/** その人がこの日程調整で答えた候補か（ほかの日程調整から引き継いだだけの空きは false） */
+export function answeredHere(data: Data, pollId: string, date: string, slot: number, userId = data.meId) {
+  return data.answerSlots.some(s => s.poll_id === pollId && s.user_id === userId && s.date === date && s.slot === slot);
 }
 export function optionsOf(data: Data, pollId: string) { return data.options.filter(o => o.poll_id === pollId).sort((a, b) => a.position - b.position); }
 

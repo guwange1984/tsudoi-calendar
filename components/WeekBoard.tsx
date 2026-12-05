@@ -36,12 +36,13 @@ function eventCells(e: { date: string; start_time: string | null; end_time: stri
 }
 const ROWS = [{ n: 0, label: '時間帯の外', short: '外' }, ...SLOTS.map(s => ({ n: s.n, label: s.label, short: s.label.replace('時', '') }))];
 
-export default function WeekBoard() {
+export default function WeekBoard({ circleId, embedded }: { circleId?: string; embedded?: boolean } = {}) {
   const { data, reload, toast, open } = useApp();
   const mine = new Set(myCircles(data).map(c => c.id));
   const today = iso(new Date());
-  const polls = data.polls.filter(p => mine.has(p.circle_id) && p.kind === 'date' && !p.decided_option_id && optionsOf(data, p.id).some(o => o.slot));
-  const events = data.events.filter(e => mine.has(e.circle_id) && e.date >= addDays(today, -1)).sort((a, b) => (a.date + (a.start_time || '')).localeCompare(b.date + (b.start_time || '')));
+  const inScope = (cid: string) => mine.has(cid) && (!circleId || cid === circleId);
+  const polls = data.polls.filter(p => inScope(p.circle_id) && p.kind === 'date' && !p.decided_option_id && optionsOf(data, p.id).some(o => o.slot));
+  const events = data.events.filter(e => inScope(e.circle_id) && e.date >= addDays(today, -1)).sort((a, b) => (a.date + (a.start_time || '')).localeCompare(b.date + (b.start_time || '')));
   const [mainKey, setMainKey] = useState<Key | null>(polls[0] ? `poll:${polls[0].id}` : null);
   const [subs, setSubs] = useState<Key[]>([]);
   const [start, setStart] = useState(() => {
@@ -115,9 +116,11 @@ export default function WeekBoard() {
 
   return (
     <>
-      <section className="headrow">
-        <div><h1>週で調整</h1><p className="muted">日程調整を1週間のカレンダーの上で進めます。ほかの予定を重ねて、かぶりも確かめられます。</p></div>
-      </section>
+      {!embedded && (
+        <section className="headrow">
+          <div><h1>週で調整</h1><p className="muted">日程調整を1週間のカレンダーの上で進めます。ほかの予定を重ねて、かぶりも確かめられます。</p></div>
+        </section>
+      )}
       <div className="wb">
         <div className="wb-side">
           <section className="panel wb-panel">

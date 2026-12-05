@@ -3,10 +3,10 @@ import { useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import type { Audience, Poll, PollOption } from '@/lib/types';
 import {
-  SLOTS, answerState, answeredHere, audienceOf, audienceUsers, availFor, busyOf, canManage, clashes, errMsg, nameOf, myAvail, myShareState,
+  SLOTS, answerState, answeredHere, fmt, audienceOf, audienceUsers, availFor, busyOf, canManage, clashes, errMsg, nameOf, myAvail,
   optionWhen, optionsOf, slotTimeOk, slotTimes, votingClosed,
 } from '@/lib/util';
-import { ArmButton, Avatar, useApp } from './ctx';
+import { ArmButton, useApp } from './ctx';
 import { AudiencePicker, audienceError, saveAudience } from './Audience';
 
 const MARK = { o: '○', t: '△', x: '×' } as const;
@@ -34,12 +34,6 @@ export function DateRows({ p, onBusy }: { p: Poll; onBusy?: (b: boolean) => void
   const mine = (o: PollOption): Val | undefined =>
     o.slot ? myAvail(data, o.date!, o.slot)?.value : (votes.find(v => v.option_id === o.id && v.user_id === data.meId)?.value as Val | undefined);
 
-  // 「自分だけ」に見せている自分の空き
-  const isPrivate = (o: PollOption) => {
-    if (!o.slot) return false;
-    const a = myAvail(data, o.date!, o.slot);
-    return !!a && (a.private || !data.availShares.some(x => x.availability_id === a.id));
-  };
   // ほかの日程調整から引き継いだだけの空き（この日程調整ではまだ答えていない）
   const carried = (o: PollOption) => !!o.slot && !!mine(o) && !answeredHere(data, p.id, o.date!, o.slot);
 
@@ -78,7 +72,6 @@ export function DateRows({ p, onBusy }: { p: Poll; onBusy?: (b: boolean) => void
               <span className="dl">{w.label}</span>
               {cl.length > 0 && <div className="cw">⚠ {cl.map(b => b.title).join('、')}と重なります</div>}
               {cr && <div className="carried-note">ほかの日程調整で答えた空きです。同じ印を押すと、この日程調整でも回答したことになります</div>}
-              {isPrivate(o) && <div className="carried-note">🔒 あなたの回答は「自分だけ」に見せる設定です（数字を押すと変えられます）</div>}
             </div>
             <button type="button" className="dcnt linkish" aria-label="この枠の回答を見る" onClick={() => open(<SlotDetail pollId={p.id} optionId={o.id} />)}>
               <span>○<b>{counts[i].o}</b></span><span>△<b>{counts[i].t}</b></span><span>×<b>{counts[i].x}</b></span>
@@ -113,45 +106,26 @@ export function AnswerStatus({ p }: { p: Poll }) {
   );
 }
 
-/** 枠の詳細：見えている回答と、自分の回答・見せる相手 */
+/** 枠の詳細：みんなの回答（名前つき）と、自分の回答 */
 export function SlotDetail({ pollId, optionId }: { pollId: string; optionId: string }) {
   const { data, reload, toast } = useApp();
   const p = data.polls.find(x => x.id === pollId);
   const o = data.options.find(x => x.id === optionId);
   const a = o?.slot ? myAvail(data, o.date!, o.slot) : undefined;
-  const st = a && p ? myShareState(data, a.id, p.id) : { kind: 'poll' as const, users: [], groups: [] };
   const [val, setVal] = useState<Val | ''>(a?.value || '');
-  const [scope, setScope] = useState<'poll' | 'listed' | 'self'>(st.kind === 'listed' ? 'listed' : st.kind === 'self' && a ? 'self' : 'poll');
-  const [users, setUsers] = useState<string[]>(st.users);
   const [saving, setSaving] = useState(false);
-  const [confirming, setConfirming] = useState(false);
   if (!p || !o) return <p className="muted">この候補は見つかりません。</p>;
-  // いまこの回答が見えている相手
-  const myShares = a ? data.availShares.filter(s => s.availability_id === a.id) : [];
-  const nowPrivate = !!a && (a.private || myShares.length === 0);
-  const seenBy = [
-    ...myShares.filter(s => s.poll_id).map(s => { const pp = data.polls.find(x => x.id === s.poll_id); return pp ? `「${pp.title}」の相手` : '（いまは見られない日程調整）の相手'; }),
-    ...myShares.filter(s => s.user_id).map(s => nameOf(data, s.user_id)),
-    ...myShares.filter(s => s.group_id).map(s => { const g = data.groups.find(x => x.id === s.group_id); return g ? `グループ「${g.name}」` : '非公開のグループ'; }),
-  ];
-  // 「自分だけ」だった回答を、ほかの人に見える状態に変える保存か
-  const widening = nowPrivate && !!val && scope !== 'self';
-  const wideningTo = scope === 'poll' ? `「${p.title}」の相手（${audienceUsers(data, 'poll', p).length}人）` : users.map(u => nameOf(data, u)).join('、') || '選んだ人';
   const w = optionWhen(o);
   const people = audienceUsers(data, 'poll', p);
   const closed = votingClosed(p);
-  const others = o.slot ? availFor(data, o.date!, o.slot, people).filter(x => x.user_id !== data.meId) : [];
-  const hidden = people.filter(u => u !== data.meId && !others.some(x => x.user_id === u)).length;
+  const answers = o.slot ? availFor(data, o.date!, o.slot, people) : [];
+  const noAnswer = people.filter(u => !answers.some(x => x.user_id === u));
+  const carried = (u: string) => !!o.slot && !answeredHere(data, p.id, o.date!, o.slot, u);
 
   async function save() {
     if (!o!.slot) return;
-    if (widening && !confirming) { setConfirming(true); return; }
-    setConfirming(false);
     setSaving(true);
-    const { error } = await supabase().rpc('set_availability', {
-      p_poll: p!.id, p_date: o!.date, p_slot: o!.slot, p_value: val || null, p_scope: val ? scope : null,
-      p_users: scope === 'listed' ? users : null, p_groups: null,
-    });
+    const { error } = await supabase().rpc('set_availability', { p_poll: p!.id, p_date: o!.date, p_slot: o!.slot, p_value: val || null });
     setSaving(false);
     if (error) return toast(errMsg(error));
     await reload();
@@ -161,56 +135,28 @@ export function SlotDetail({ pollId, optionId }: { pollId: string; optionId: str
   return (
     <>
       <div className="mh"><span className="muted">{p.title}</span><h2>{w.label}</h2></div>
-      <section className="sec"><h3>見えている回答</h3>
+      <section className="sec"><h3>みんなの回答</h3>
         {o.slot ? (
           <div className="who-list">
             {(['o', 't', 'x'] as const).map(v => {
-              const names = [...(a?.value === v ? [data.meId] : []), ...others.filter(x => x.value === v).map(x => x.user_id)];
-              return <div key={v}><b>{MARK[v]} {names.length}</b><span>{names.map(u => (u === data.meId ? `${nameOf(data, u)}（あなた）` : nameOf(data, u))).join('、') || '-'}</span></div>;
+              const names = answers.filter(x => x.value === v).map(x => x.user_id);
+              return <div key={v}><b>{MARK[v]} {names.length}</b><span>{names.map(u => `${nameOf(data, u)}${u === data.meId ? '（あなた）' : ''}${carried(u) ? '＊' : ''}`).join('、') || '-'}</span></div>;
             })}
+            <div><b className="muted">未回答 {noAnswer.length}</b><span className="muted">{noAnswer.map(u => nameOf(data, u)).join('、') || '-'}</span></div>
           </div>
         ) : <p className="muted" style={{ margin: 0 }}>以前の形式の候補です。回答は一覧の○△×から付けてください。</p>}
-        {o.slot && hidden > 0 && <p className="muted" style={{ margin: 0, fontSize: 13 }}>ほかに{hidden}人分は、まだ答えていないか、あなたには見せていない回答です。</p>}
+        {answers.some(x => carried(x.user_id)) && <p className="muted" style={{ margin: 0, fontSize: 12 }}>＊はほかの日程調整で答えた、同じ日・同じ時間帯の空きです。この日程調整ではまだ答えていません。</p>}
       </section>
       {o.slot && (
         <section className="sec"><h3>あなたの回答</h3>
-          {a && <div className="audline">いまこの回答が見えている相手：<b>{nowPrivate ? '自分だけ' : seenBy.join('、')}</b></div>}
           <div className="rsvp">
             {(['o', 't', 'x'] as const).map(v => (
               <button key={v} type="button" className={`${v === 'o' ? 'yes' : v === 't' ? 'maybe' : 'no'} ${val === v ? 'on' : ''}`} disabled={closed}
                 onClick={() => setVal(val === v ? '' : v)} aria-pressed={val === v}>{MARK[v]}</button>
             ))}
           </div>
-          {val && (
-            <>
-              <h3 style={{ marginTop: 6 }}>この回答を見せる相手</h3>
-              <div className="tg">
-                <label><input type="radio" name="sc" checked={scope === 'poll'} onChange={() => setScope('poll')} /><span>この日程調整の相手みんな</span><small>{people.length}人。同じ枠のほかの日程調整にも、答えたときにそこの相手へ見せていきます</small></label>
-                <label><input type="radio" name="sc" checked={scope === 'listed'} onChange={() => setScope('listed')} /><span>人を選んで絞る</span></label>
-                {scope === 'listed' && (
-                  <div className="audbox" style={{ marginLeft: 27 }}>
-                    <div className="audcol">
-                      {people.filter(u => u !== data.meId).map(u => (
-                        <label key={u} className="check aud">
-                          <input type="checkbox" checked={users.includes(u)} onChange={() => setUsers(us => (us.includes(u) ? us.filter(x => x !== u) : [...us, u]))} />
-                          <Avatar p={data.profiles[u]} size={22} /><span>{nameOf(data, u)}</span>
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                <label><input type="radio" name="sc" checked={scope === 'self'} onChange={() => setScope('self')} /><span>自分だけ</span><small>誰にも見せません。「記入済み」にはなります</small></label>
-              </div>
-            </>
-          )}
-          <p className="muted" style={{ margin: 0, fontSize: 12 }}>この回答は「{w.label.replace(/（.*）$/, '')}」の空きとして保存され、同じ枠を候補にしたほかの日程調整でも数えられます。</p>
-          {confirming && widening && (
-            <div className="warn">この枠の回答は、いま「自分だけ」に見せる設定です。保存すると、{wideningTo}にも見えるようになります。同じ日・同じ時間帯を候補にしたほかの日程調整でも、その人たちには見えます。よければもう一度「保存する」を押してください。</div>
-          )}
-          <div className="fa">
-            {confirming && <button type="button" className="btn ghost" onClick={() => setConfirming(false)}>やめる</button>}
-            <button type="button" className="btn primary" disabled={saving || closed || (!val && !a)} onClick={save}>{val ? (confirming ? 'もう一度押すと保存' : '保存する') : '回答を消す'}</button>
-          </div>
+          <p className="muted" style={{ margin: 0, fontSize: 12 }}>回答は、この日程調整を見られる人に名前つきで見えます。「{w.label.replace(/（.*）$/, '')}」の空きとして保存され、同じ枠を候補にしたほかの日程調整でも数えられます。</p>
+          <div className="fa"><button type="button" className="btn primary" disabled={saving || closed || (!val && !a)} onClick={save}>{val ? '保存する' : '回答を消す'}</button></div>
         </section>
       )}
     </>
@@ -315,5 +261,61 @@ export function CandidatesForm({ pollId }: { pollId: string }) {
       <div className="err">{err}</div>
       <div className="fa"><button type="button" className="btn ghost" onClick={close}>キャンセル</button><button className="btn primary" disabled={saving}>保存する</button></div>
     </form>
+  );
+}
+
+/** 候補ごとに、誰が○△×かを一目で比べる一覧（名前 × 候補） */
+export function AnswerMatrix({ p }: { p: Poll }) {
+  const { data, open } = useApp();
+  const opts = optionsOf(data, p.id);
+  const people = audienceUsers(data, 'poll', p);
+  const votes = data.votes.filter(v => v.poll_id === p.id);
+  const cell = (o: PollOption, u: string): { v?: Val; carried: boolean } => {
+    if (o.slot) {
+      const a = availFor(data, o.date!, o.slot, [u])[0];
+      return { v: a?.value, carried: !!a && !answeredHere(data, p.id, o.date!, o.slot, u) };
+    }
+    return { v: votes.find(x => x.option_id === o.id && x.user_id === u)?.value as Val | undefined, carried: false };
+  };
+  const rows = [...people].sort((a, b) => (a === data.meId ? -1 : b === data.meId ? 1 : 0));
+  const anyCarried = opts.some(o => rows.some(u => cell(o, u).carried));
+  return (
+    <div className="sec">
+      <div className="tw">
+        <table className="matrix">
+          <thead>
+            <tr>
+              <th>名前</th>
+              {opts.map(o => {
+                const w = optionWhen(o);
+                return (
+                  <th key={o.id}>
+                    <button type="button" className="linkish" onClick={() => open(<SlotDetail pollId={p.id} optionId={o.id} />)}>
+                      {fmt(o.date!)}<br /><small>{w.label.replace(/^\S+\s/, '')}</small>
+                    </button>
+                  </th>
+                );
+              })}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(u => (
+              <tr key={u} className={u === data.meId ? 'me' : ''}>
+                <td>{nameOf(data, u)}{u === data.meId && <span className="muted">（あなた）</span>}</td>
+                {opts.map(o => {
+                  const c = cell(o, u);
+                  return <td key={o.id} className={`mx v${c.v || ''} ${c.carried ? 'carried' : ''}`}>{c.v ? MARK[c.v] : <span className="muted">-</span>}{c.carried && '＊'}</td>;
+                })}
+              </tr>
+            ))}
+            <tr className="sum">
+              <td>○の数</td>
+              {opts.map(o => <td key={o.id}>{rows.filter(u => cell(o, u).v === 'o').length}</td>)}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      {anyCarried && <p className="muted" style={{ margin: 0, fontSize: 12 }}>＊はほかの日程調整で答えた、同じ日・同じ時間帯の空きです（この日程調整ではまだ答えていません）。</p>}
+    </div>
   );
 }
