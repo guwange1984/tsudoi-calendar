@@ -106,6 +106,17 @@ export type PollStatus = { poll_id: string; user_id: string; answered: number; t
 /** 日程調整ごとの回答（日程調整を見られる人には全員分が見える） */
 export type AnswerSlot = { poll_id: string; user_id: string; date: string; slot: number; value: 'o' | 't' | 'x' };
 
+/** 自分のリマインドの設定（本人だけが見られる） */
+export type ReminderPrefs = {
+  push_enabled: boolean;
+  week_before: boolean;
+  three_days: boolean;
+  day_before: boolean;
+  day_of: boolean;
+  hour_before: boolean;
+  poll_deadline: boolean;
+};
+
 export type Notification = { id: string; circle_id: string; body: string; created_at: string; sent_at: string | null };
 
 export type Data = {
@@ -131,4 +142,5 @@ export type Data = {
   pollAnswers: PollAnswer[];
   pollStatus: PollStatus[];
   answerSlots: AnswerSlot[];
+  prefs: ReminderPrefs;
 };

@@ -1,5 +1,5 @@
 'use client';
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import type { EventRow, Poll } from '@/lib/types';
 import {
@@ -47,8 +47,21 @@ export default function WeekBoard({ circleId, embedded }: { circleId?: string; e
     .sort((a, b) => first(a.circle_id) - first(b.circle_id));
   const events = data.events.filter(e => inScope(e.circle_id) && e.date >= addDays(today, -1))
     .sort((a, b) => first(a.circle_id) - first(b.circle_id) || (a.date + (a.start_time || '')).localeCompare(b.date + (b.start_time || '')));
-  const [mainKey, setMainKey] = useState<Key | null>(polls[0] ? `poll:${polls[0].id}` : null);
-  const [subs, setSubs] = useState<Key[]>([]);
+  const mainKeyInit = () => (polls[0] ? `poll:${polls[0].id}` : null);
+  const [mainKey, setMainKey] = useState<Key | null>(mainKeyInit);
+  // 自分が作った日程調整・予定は、はじめから「重ねる」にしておく（あとから作ったものも足す）
+  const mineKeys = [
+    ...polls.filter(p => p.created_by === data.meId).map(p => `poll:${p.id}`),
+    ...events.filter(e => e.created_by === data.meId).map(e => `event:${e.id}`),
+  ];
+  const [subs, setSubs] = useState<Key[]>(() => mineKeys.filter(k => k !== mainKeyInit()));
+  const seen = useRef(new Set(mineKeys));
+  useEffect(() => {
+    const fresh = mineKeys.filter(k => !seen.current.has(k));
+    if (!fresh.length) return;
+    fresh.forEach(k => seen.current.add(k));
+    setSubs(s => [...s, ...fresh.filter(k => k !== mainKey && !s.includes(k))]);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
   const [start, setStart] = useState(() => {
     const first = polls[0] && optionsOf(data, polls[0].id).find(o => o.slot && o.date! >= today);
     return weekStart(first?.date || today);

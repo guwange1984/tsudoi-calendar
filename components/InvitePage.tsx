@@ -68,6 +68,7 @@ export default function InvitePage({ code }: { code: string }) {
           </>
         )}
         {err && <div className="err">{err}</div>}
+        <p className="hint"><a href="/help" target="_blank" rel="noopener">はじめての方へ：使い方マニュアル</a></p>
       </section>
     );
   }

@@ -4,9 +4,12 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'つどいカレンダー',
   description: 'Discordのサークル向け、会員制の予定共有カレンダー',
+  manifest: '/manifest.webmanifest',
+  icons: { icon: '/icon-192.png', apple: '/apple-touch-icon.png' },
+  appleWebApp: { capable: true, title: 'つどい', statusBarStyle: 'default' },
 };
 
-export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover' };
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#0c7566' };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

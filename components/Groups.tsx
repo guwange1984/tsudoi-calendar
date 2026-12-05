@@ -130,3 +130,57 @@ export function GroupForm({ circleId, edit }: { circleId: string; edit?: Group }
     </form>
   );
 }
+
+/** サークルを抜ける（メンバー）／サークルを削除する（管理者） */
+export function CircleDangerZone({ circle }: { circle: Circle }) {
+  const { data, reload, toast, go } = useApp();
+  const role = data.members.find(m => m.circle_id === circle.id && m.user_id === data.meId)?.role;
+  const admins = data.members.filter(m => m.circle_id === circle.id && m.role === 'admin').length;
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function leave() {
+    const { error } = await supabase().from('circle_members').delete().match({ circle_id: circle.id, user_id: data.meId });
+    if (error) return toast(errMsg(error));
+    go('my');
+    await reload();
+    toast(`「${circle.name}」から抜けました`);
+  }
+  async function remove() {
+    if (typed.trim() !== circle.name) return;
+    setBusy(true);
+    const { error } = await supabase().from('circles').delete().eq('id', circle.id);
+    setBusy(false);
+    if (error) return toast(errMsg(error));
+    go('my');
+    await reload();
+    toast(`サークル「${circle.name}」を削除しました`);
+  }
+
+  return (
+    <section className="panel" style={{ gridColumn: '1 / -1' }}>
+      <h2>サークルの操作</h2>
+      {role === 'admin' ? (
+        <>
+          <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+            サークルを削除すると、予定・日程調整・投票・出欠・グループ・お知らせの記録がすべて消え、元に戻せません。メンバー全員が見られなくなります。
+          </p>
+          <label>確認のため、サークル名「{circle.name}」を入力してください
+            <input type="text" value={typed} onChange={e => setTyped(e.target.value)} placeholder={circle.name} autoComplete="off" />
+          </label>
+          <div className="row">
+            <button className="btn danger" disabled={busy || typed.trim() !== circle.name}
+              style={typed.trim() === circle.name ? { background: 'var(--danger)', color: 'var(--surface)', borderColor: 'var(--danger)' } : undefined}
+              onClick={remove}>このサークルを削除する</button>
+          </div>
+          {admins === 1 && <p className="hint">管理者がサークルを抜けるときは、先にほかの人を「管理者にする」か、サークルを削除してください。</p>}
+        </>
+      ) : (
+        <>
+          <p className="muted" style={{ margin: 0, fontSize: 14 }}>サークルを抜けると、このサークルの予定や日程調整が見られなくなります。もう一度入るには、招待リンクが必要です。</p>
+          <div className="row"><ArmButton armedLabel="もう一度押すと抜ける" onConfirm={leave}>このサークルを抜ける</ArmButton></div>
+        </>
+      )}
+    </section>
+  );
+}

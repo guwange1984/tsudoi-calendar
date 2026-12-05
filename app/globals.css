@@ -456,3 +456,28 @@ table.matrix tr.sum td{font-weight:700;font-variant-numeric:tabular-nums;border-
 table.matrix td.draft{color:var(--muted);font-weight:500;background:repeating-linear-gradient(45deg,transparent 0 6px,var(--surface-2) 6px 12px)}
 table.matrix td.draft small{font-size:10.5px}
 .wb-av.draft{border-style:dashed;color:var(--muted);background:transparent}
+.banner.info{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 35%,transparent)}
+.banner.info b{color:var(--accent);margin-right:6px}
+.banner .upc{font-size:14px;color:var(--fg);text-decoration:underline;text-underline-offset:3px;padding:2px 6px}
+@media (max-width:600px){ .top .who .btn.ghost{padding:4px 6px;font-size:12px} }
+
+/* 使い方マニュアル */
+.help{min-height:100vh;background:var(--bg)}
+.help .top .wrap{display:flex;justify-content:space-between;align-items:center}
+.help-body{max-width:760px;padding-top:20px;line-height:1.8}
+.help-body h1{font-size:26px;margin:4px 0 6px}
+.help-body .lead{color:var(--muted);margin:0 0 16px}
+.help-body section{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin:14px 0;scroll-margin-top:12px}
+.help-body h2{font-size:19px;margin:0 0 8px}
+.help-body h3{font-size:15px;margin:14px 0 4px}
+.help-body p{margin:6px 0}
+.help-body ul{margin:6px 0;padding-left:1.3em}
+.help-body li{margin:3px 0}
+.help-body .steps{font-size:15px}
+.help-body .tip{background:var(--surface-2);border-radius:10px;padding:8px 12px;font-size:14px}
+.help-body .toc{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 18px}
+.help-body .toc ol{margin:0;padding-left:1.4em;columns:2;column-gap:24px}
+@media (max-width:560px){.help-body .toc ol{columns:1}}
+.help-body .faq dt{font-weight:700;margin-top:10px}
+.help-body .faq dd{margin:2px 0 0}
+.help-body a:not(.btn),.hint a{color:var(--accent);text-underline-offset:3px}

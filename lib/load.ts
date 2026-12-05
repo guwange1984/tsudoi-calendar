@@ -1,14 +1,17 @@
 import { supabase } from './supabase/client';
-import type { AudienceRow, AvailShare, Availability, Data, EventRow, AnswerSlot, Group, GroupMember, PollAnswer, PollStatus, Personal, PollOption, Profile } from './types';
+import type { AudienceRow, AvailShare, Availability, Data, EventRow, AnswerSlot, Group, GroupMember, PollAnswer, PollStatus, ReminderPrefs, Personal, PollOption, Profile } from './types';
 import { off } from './util';
 
 const t5 = (t: string | null) => (t ? t.slice(0, 5) : null);
+export const DEFAULT_PREFS: ReminderPrefs = {
+  push_enabled: false, week_before: false, three_days: false, day_before: true, day_of: true, hour_before: false, poll_deadline: true,
+};
 
 /** ログイン中の人が見られるデータをまとめて読み込む（アクセス制御はデータベース側で行う） */
 export async function loadData(meId: string): Promise<Data> {
   const sb = supabase();
   const since = off(-120);
-  const [profiles, circles, members, events, responses, polls, options, votes, personal, groups, groupMembers, pollAud, eventAud, auds, avail, shares, answers, status, aslots] = await Promise.all([
+  const [profiles, circles, members, events, responses, polls, options, votes, personal, groups, groupMembers, pollAud, eventAud, auds, avail, shares, answers, status, aslots, prefs] = await Promise.all([
     sb.from('profiles').select('id,display_name,avatar_url'),
     sb.from('circles').select('*').order('created_at'),
     sb.from('circle_members').select('circle_id,user_id,role'),
@@ -28,8 +31,9 @@ export async function loadData(meId: string): Promise<Data> {
     sb.from('poll_answers').select('poll_id,user_id'),
     sb.rpc('my_poll_status'),
     sb.from('poll_answer_slots').select('poll_id,user_id,date,slot,value'),
+    sb.from('reminder_prefs').select('*').eq('user_id', meId).maybeSingle(),
   ]);
-  const err = [profiles, circles, members, events, responses, polls, options, votes, personal, groups, groupMembers, pollAud, eventAud, auds, avail, shares, answers, status, aslots].find(r => r.error);
+  const err = [profiles, circles, members, events, responses, polls, options, votes, personal, groups, groupMembers, pollAud, eventAud, auds, avail, shares, answers, status, aslots, prefs].find(r => r.error);
   if (err?.error) throw err.error;
   const profileMap: Record<string, Profile> = {};
   for (const p of (profiles.data || []) as Profile[]) profileMap[p.id] = p;
@@ -54,6 +58,7 @@ export async function loadData(meId: string): Promise<Data> {
     pollAnswers: (answers.data || []) as PollAnswer[],
     pollStatus: (status.data || []) as PollStatus[],
     answerSlots: (aslots.data || []) as AnswerSlot[],
+    prefs: { ...DEFAULT_PREFS, ...((prefs.data || {}) as Partial<ReminderPrefs>) },
   };
 }
 
@@ -77,6 +82,7 @@ export function migrationHint(msg: string): string | null {
   const missing = /schema cache|does not exist|Could not find/i.test(m);
   if (!missing) return null;
   const files: [RegExp, string][] = [
+    [/reminder_prefs|push_subscriptions|get_vapid_public/, '0010_push_reminders.sql'],
     [/my_poll_status|poll_answer_slots/, '0006_answer_status.sql'],
     [/availability|set_availability|poll_answers/, '0005_availability.sql'],
     [/circle_groups|circle_group_members|poll_audience|event_audience|my_audiences|audience_all/, '0004_audience.sql'],

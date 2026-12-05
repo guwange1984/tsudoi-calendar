@@ -15,6 +15,7 @@ import { PollCard, PollForm } from './PollParts';
 import { MembersTab, NotifyTab } from './CircleTabs';
 import { PersonalForm, PersonalModal, SyncModal } from './Personal';
 import WeekBoard from './WeekBoard';
+import { NotifySettings, UpcomingBanner } from './NotifySettings';
 
 function load<T>(k: string, d: T): T { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }
 function store(k: string, v: unknown) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 保存できなくても動く */ } }
@@ -113,7 +114,11 @@ export default function App() {
     <AppCtx.Provider value={ctx}>
       <header className="top"><div className="wrap">
         <div className="brand">つどいカレンダー</div>
-        <div className="who"><Avatar p={me} /><span className="name">{me?.display_name}</span><button className="btn sm ghost" onClick={ctx.signOut}>ログアウト</button></div>
+        <div className="who">
+          <a className="btn sm ghost" href="/help">使い方</a>
+          <button className="btn sm ghost" onClick={() => setModal(<NotifySettings />)} aria-label="通知の設定">🔔 通知</button>
+          <Avatar p={me} /><span className="name">{me?.display_name}</span><button className="btn sm ghost" onClick={ctx.signOut}>ログアウト</button>
+        </div>
       </div></header>
       <nav className="circlebar" aria-label="サークル"><div className="wrap">
         <button className={`cpill my ${view === 'my' ? 'on' : ''}`} onClick={() => ctx.go('my')}>🔒 マイカレンダー</button>
@@ -127,6 +132,7 @@ export default function App() {
       </div></nav>
       <main className="wrap">
         <PendingBanner data={data} onGo={() => { ctx.go('my'); setTimeout(() => document.getElementById('pending-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); }} />
+        <UpcomingBanner data={data} />
         {mine.length === 0 && view === 'my' && (
           <div className="alert" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
             まだサークルに入っていません。招待リンクを押すか、「＋ サークルを追加」から参加・作成してください。
@@ -421,6 +427,7 @@ export function Login({ next = '/' }: { next?: string }) {
         {err && <div className="warn">ログインできませんでした。もう一度お試しください。</div>}
         <button className="btn lg discord" onClick={() => signInWithDiscord(next)}>Discordでログイン</button>
         <p className="hint">サークルに参加するには、管理者から届いた招待リンクを押してください。</p>
+        <p className="hint"><a href="/help">はじめての方へ：使い方マニュアル</a></p>
       </section>
     </div></div>
   );
