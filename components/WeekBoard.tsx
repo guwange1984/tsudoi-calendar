@@ -109,6 +109,10 @@ export default function WeekBoard({ circleId, embedded }: { circleId?: string; e
     setSel(null);
     const first = [...cellsOf(k)].sort((a, b) => a.date.localeCompare(b.date)).find(c => c.date >= today) || cellsOf(k)[0];
     if (first) setStart(weekStart(first.date));
+    // スマホでは一覧が下にあるので、選んだらメインの欄まで戻る
+    if (window.matchMedia('(max-width: 900px)').matches) {
+      setTimeout(() => document.getElementById('wb-mainpanel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+    }
   }
 
   async function addCandidate(p: Poll, c: Cell) {
@@ -140,7 +144,7 @@ export default function WeekBoard({ circleId, embedded }: { circleId?: string; e
       )}
       <div className="wb">
         <div className="wb-side">
-          <section className="panel wb-panel">
+          <section className="panel wb-panel wb-listpanel" id="wb-listpanel">
             <div className="wb-band" style={{ ['--bd' as string]: 'var(--c2)' }}>① イベント一覧<small>名前を押すとメインに、「重ねる」でサブとして表示</small></div>
             <div className="wb-list">
               <div className="cap">日程調整中</div>
@@ -172,8 +176,9 @@ export default function WeekBoard({ circleId, embedded }: { circleId?: string; e
             </div>
           </section>
 
-          <section className="panel wb-panel">
+          <section className="panel wb-panel" id="wb-mainpanel">
             <div className="wb-band" style={{ ['--bd' as string]: 'var(--accent)' }}>② 編集中のイベント（メイン）<small>回答の状況と、主催者の操作</small></div>
+            <a className="wb-jump" href="#wb-listpanel">別のイベントを選ぶ・重ねる（① イベント一覧へ）↓</a>
             {mainPoll ? (
               <div style={{ display: 'grid', gap: 10 }}>
                 <div><b className="wb-title">{mainPoll.title}</b><div className="audline">{circleOf(mainPoll.circle_id).name}・見せる相手：<b>{audienceText(data, 'poll', mainPoll)}</b>（{audienceUsers(data, 'poll', mainPoll).length}人）</div></div>

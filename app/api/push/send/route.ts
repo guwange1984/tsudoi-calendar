@@ -21,6 +21,7 @@ export async function POST(req: Request) {
   const origin = new URL(req.url).origin;
   webpush.setVapidDetails(origin, vapidPublic, vapidPrivate);
   const gone: string[] = [];
+  const results: { endpoint: string; ok: boolean; error?: string }[] = [];
   let sent = 0;
   await Promise.all(messages.slice(0, 200).map(async m => {
     try {
@@ -30,11 +31,16 @@ export async function POST(req: Request) {
         { TTL: 60 * 60 * 12 },
       );
       sent++;
+      results.push({ endpoint: m.endpoint, ok: true });
     } catch (e) {
-      const code = (e as { statusCode?: number }).statusCode;
+      const err = e as { statusCode?: number; body?: string; message?: string };
+      const code = err.statusCode;
       if (code === 404 || code === 410) gone.push(m.endpoint);
+      results.push({ endpoint: m.endpoint, ok: false, error: `${code ?? ''} ${(err.body || err.message || '').toString().slice(0, 200)}`.trim() });
     }
   }));
+  // 送れたか・失敗した理由を端末ごとに記録（0011 より前のデータベースでは何もしない）
+  await sb.rpc('push_report', { p_token: token, p_results: results }).then(() => null, () => null);
   if (gone.length) await sb.rpc('push_forget', { p_token: token, p_endpoints: gone });
   return Response.json({ sent, gone: gone.length });
 }
