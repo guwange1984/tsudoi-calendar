@@ -7,6 +7,8 @@ import { ArmButton, useApp } from './ctx';
 import { TimeSelect } from './Calendar';
 import { CardForm, CardView } from './Cards';
 import { EventForm } from './EventParts';
+import { ShareButtons } from './Share';
+import { themeShareText } from '@/lib/share';
 
 /* ---------- お題の段階 ---------- */
 export type Phase = 'submit' | 'vote' | 'tally' | 'decided';
@@ -223,6 +225,10 @@ export function ThemeModal({ id }: { id: string }) {
         </div>
       </section>
 
+      <section className="sec">
+        <h3>Discordで知らせる</h3>
+        <ShareButtons kind="theme" id={t.id} text={themeShareText(data, t, typeof window !== 'undefined' ? window.location.origin : '')} />
+      </section>
       {mgr && (
         <div className="row mc-acts">
           <button className="btn sm" onClick={() => open(<ThemeForm circleId={t.circle_id} copyFrom={t} />)}>次回分を作る（2週間後）</button>

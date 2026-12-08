@@ -13,8 +13,8 @@ import { CalNav, MonthGrid, MonthList, monthItems, type Item } from './Calendar'
 import { EventForm, EventModal } from './EventParts';
 import { PollCard, PollForm } from './PollParts';
 import { MembersTab, NotifyTab } from './CircleTabs';
-import { CardsTab } from './Cards';
-import { themesToVote } from './Themes';
+import { CardModal, CardsTab } from './Cards';
+import { ThemeModal, themesToVote } from './Themes';
 import { PersonalForm, PersonalModal, SyncModal } from './Personal';
 import WeekBoard from './WeekBoard';
 import { NotifySettings, UpcomingBanner } from './NotifySettings';
@@ -66,6 +66,21 @@ export default function App() {
     toastTimer.current = setTimeout(() => setToastMsg(''), 2600);
   }, []);
 
+  // Discordなどに貼ったリンク（/?theme=… /?card=…）から開いたとき、その画面を出す
+  const linkDone = useRef(false);
+  useEffect(() => {
+    if (!data || linkDone.current) return;
+    linkDone.current = true;
+    const q = new URLSearchParams(window.location.search);
+    const themeId = q.get('theme');
+    const cardId = q.get('card');
+    if (!themeId && !cardId) return;
+    window.history.replaceState(null, '', window.location.pathname);
+    const cid = themeId ? data.themes.find(t => t.id === themeId)?.circle_id : data.cards.find(c => c.id === cardId)?.circle_id;
+    if (cid) setUi(u => ({ ...u, view: 'circle', circleId: cid, tab: 'card' }));
+    setModal(themeId ? <ThemeModal id={themeId} /> : <CardModal id={cardId!} />);
+  }, [data]);
+
   const ctx: Ctx | null = useMemo(() => data && ({
     data, reload, toast,
     open: (n: ReactNode) => setModal(n),
@@ -76,7 +91,7 @@ export default function App() {
   }), [data, reload, toast]);
 
   if (userId === undefined) return <div className="loading">読み込み中…</div>;
-  if (userId === null) return <Login />;
+  if (userId === null) return <Login next={typeof window !== 'undefined' ? window.location.pathname + window.location.search : '/'} />;
   const ctx0SignOut = async () => { await supabase().auth.signOut(); setUserId(null); };
   if (!data || !ctx) {
     if (!loadErr) return <div className="loading">読み込み中…</div>;

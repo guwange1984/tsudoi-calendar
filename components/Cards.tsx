@@ -6,6 +6,8 @@ import { canManage, errMsg, fmt, nameOf, off, roleIn } from '@/lib/util';
 import { ArmButton, useApp } from './ctx';
 import { EventForm, EventModal } from './EventParts';
 import { ThemesSection } from './Themes';
+import { ShareButtons } from './Share';
+import { cardShareText } from '@/lib/share';
 
 const poster = (path: string | null | undefined, w = 185) => (path ? `https://image.tmdb.org/t/p/w${w}${path}` : '');
 const TMDB_NOTE = '作品情報：TMDB、配信情報：JustWatch（このサービスはTMDBのAPIを使っていますが、TMDBの承認・認定を受けたものではありません）。配信状況は変わることがあります';
@@ -119,6 +121,7 @@ export function CardView({ card, compact }: { card: MovieCard; compact?: boolean
           {seen.length > 0 && <div>観たことある：{names(seen)}</div>}
         </div>
       )}
+      {!compact && <ShareButtons kind="card" id={card.id} text={cardShareText(data, card, typeof window !== 'undefined' ? window.location.origin : '')} />}
       {!compact && mgr && (
         <div className="row mc-acts">
           <button type="button" className="btn sm primary" onClick={() => open(<EventForm circleId={card.circle_id} card={card} />)}>この作品で上映会を作る</button>
@@ -350,4 +353,12 @@ export function CardsToggle({ circle }: { circle: Circle }) {
       <p className="muted" style={{ margin: 0, fontSize: 13 }}>オンにすると、サークルの画面に「推しカード」のタブが出ます。映画・本・ゲームなど、作品をすすめ合うサークル向けです。</p>
     </section>
   );
+}
+
+/* ---------- リンクから開いたときの1枚表示 ---------- */
+export function CardModal({ id }: { id: string }) {
+  const { data } = useApp();
+  const card = data.cards.find(c => c.id === id);
+  if (!card) return <p className="muted">この推しカードは見つかりませんでした（削除されたか、参加していないサークルのものです）。</p>;
+  return <CardView card={card} />;
 }
