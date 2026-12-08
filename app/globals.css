@@ -556,3 +556,19 @@ table.matrix td.draft small{font-size:10.5px}
 .starin small{display:block;font-weight:400;font-size:11.5px}
 .starin button{border:0;background:none;font-size:26px;line-height:1;padding:4px 3px;color:var(--line);cursor:pointer;min-width:36px;min-height:40px}
 .starin button.on{color:var(--maybe)}
+.lookup{display:flex;gap:8px}
+.lookup input{flex:1;min-width:0}
+.lookup .btn{flex:none}
+.hits{display:grid;gap:6px;max-height:340px;overflow-y:auto;border:1px solid var(--line);border-radius:10px;padding:8px}
+.hit{display:flex;align-items:center;gap:10px;text-align:left;border:1px solid transparent;background:var(--surface-2);border-radius:8px;padding:6px 8px;cursor:pointer;color:var(--fg);min-height:48px}
+.hit:hover{border-color:var(--accent)}
+.hit img,.hit .noimg{width:38px;height:56px;object-fit:cover;border-radius:4px;flex:none;background:var(--line);display:grid;place-items:center}
+.hit b{font-size:14px}
+.hit small{font-size:12px;color:var(--muted);margin-left:4px}
+.hit small.orig{display:block;margin-left:0}
+.picked{display:flex;align-items:center;gap:10px;font-size:12px}
+.picked img{width:46px;height:68px;object-fit:cover;border-radius:4px;flex:none}
+.mc-top{display:flex;gap:12px;align-items:flex-start}
+.mc-poster{width:64px;height:96px;object-fit:cover;border-radius:6px;flex:none;background:var(--surface-2)}
+.mc-syn summary{cursor:pointer;font-size:13px;color:var(--accent);padding:4px 0}
+.mc-syn p{margin:4px 0 0;font-size:13.5px;white-space:pre-wrap;overflow-wrap:anywhere}

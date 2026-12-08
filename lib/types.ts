@@ -167,5 +167,8 @@ export type MovieCard = {
   where_to_watch: string;
   screened: boolean;
   created_at: string;
+  synopsis?: string;
+  poster_path?: string | null;
+  tmdb_id?: number | null;
 };
 export type CardMark = { card_id: string; user_id: string; kind: 'want' | 'seen' };

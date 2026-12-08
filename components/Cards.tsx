@@ -6,6 +6,9 @@ import { canManage, errMsg, fmt, nameOf, off, roleIn } from '@/lib/util';
 import { ArmButton, useApp } from './ctx';
 import { EventForm, EventModal } from './EventParts';
 
+const poster = (path: string | null | undefined, w = 185) => (path ? `https://image.tmdb.org/t/p/w${w}${path}` : '');
+const TMDB_NOTE = '作品情報：TMDB（このサービスはTMDBのAPIを使っていますが、TMDBの承認・認定を受けたものではありません）';
+
 /* ---------- カードの状態 ---------- */
 type CardState = 'stock' | 'planned' | 'done';
 const STATE_LABEL: Record<CardState, string> = { stock: 'まだ', planned: '上映予定', done: '上映済' };
@@ -69,11 +72,14 @@ export function CardView({ card, compact }: { card: MovieCard; compact?: boolean
 
   return (
     <article className={`mcard ${st}`}>
-      <header>
-        <span className={`mc-state ${st}`}>{STATE_LABEL[st]}</span>
-        <h3>{card.title}</h3>
-        {meta && <small>（{meta}）</small>}
-      </header>
+      <div className="mc-top">
+        {card.poster_path && <img className="mc-poster" src={poster(card.poster_path)} alt="" loading="lazy" />}
+        <header>
+          <span className={`mc-state ${st}`}>{STATE_LABEL[st]}</span>
+          <h3>{card.title}</h3>
+          {meta && <small>（{meta}）</small>}
+        </header>
+      </div>
       <div className="mc-tags">
         {card.genre && <span>{card.genre}</span>}
         {card.runtime && <span>約{card.runtime}分</span>}
@@ -83,8 +89,9 @@ export function CardView({ card, compact }: { card: MovieCard; compact?: boolean
       <Stars n={card.depth} label="歯ごたえ" hint="考えさせる・難解か" />
       {card.caution && <div className="mc-caution">⚠ {card.caution}</div>}
       {card.point && <p className="mc-point">{card.point}</p>}
+      {card.synopsis && <details className="mc-syn"><summary>あらすじ</summary><p>{card.synopsis}</p></details>}
       {card.for_whom && <p className="mc-for">こんな人に：{card.for_whom}</p>}
-      <div className="mc-by">推した人：{nameOf(data, card.created_by)}・{fmt(card.created_at.slice(0, 10))}</div>
+      <div className="mc-by">推した人：{nameOf(data, card.created_by)}・{fmt(card.created_at.slice(0, 10))}{card.tmdb_id ? '・作品情報：TMDB' : ''}</div>
       {evs.length > 0 && (
         <div className="mc-evs">
           {evs.map(e => <button key={e.id} type="button" className="linkish" onClick={() => open(<EventModal id={e.id} />)}>🎬 {fmt(e.date)} {e.title}</button>)}
@@ -134,7 +141,44 @@ export function CardForm({ circleId, edit }: { circleId: string; edit?: MovieCar
     title: edit?.title || '', year: edit?.year ? String(edit.year) : '', country: edit?.country || '', genre: edit?.genre || '',
     runtime: edit?.runtime ? String(edit.runtime) : '', fun: edit?.fun || 0, depth: edit?.depth || 0,
     caution: edit?.caution || '', point: edit?.point || '', for_whom: edit?.for_whom || '', where_to_watch: edit?.where_to_watch || '',
+    synopsis: edit?.synopsis || '', poster_path: edit?.poster_path || '', tmdb_id: edit?.tmdb_id || 0,
   });
+  type Hit = { tmdb_id: number; title: string; original_title: string; year: number | null; poster_path: string | null };
+  const [hits, setHits] = useState<Hit[] | null>(null);
+  const [looking, setLooking] = useState(false);
+  const [lookErr, setLookErr] = useState('');
+  const LOOK_ERR: Record<string, string> = {
+    no_key: '作品を調べる機能の準備がまだです（管理者がTMDBのキーを登録すると使えます）。手で入力してください。',
+    bad_key: 'TMDBのキーが正しくないようです。管理者に確認してください。',
+    login: 'ログインし直してください。',
+  };
+  async function lookup() {
+    const q = f.title.trim();
+    if (!q) return setLookErr('先に作品名を入れてください。');
+    setLooking(true); setLookErr(''); setHits(null);
+    try {
+      const res = await fetch(`/api/movie?q=${encodeURIComponent(q)}`);
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) setLookErr(LOOK_ERR[j.error] || '作品を調べられませんでした。少し待ってからもう一度お試しください。');
+      else { setHits(j.results || []); if (!(j.results || []).length) setLookErr('見つかりませんでした。邦題・原題・別の書き方で試してみてください。'); }
+    } catch { setLookErr('作品を調べられませんでした。通信の状態を確かめてください。'); }
+    setLooking(false);
+  }
+  async function pick(h: Hit) {
+    setLooking(true); setLookErr('');
+    try {
+      const res = await fetch(`/api/movie?id=${h.tmdb_id}`);
+      const d = await res.json();
+      if (!res.ok) throw new Error();
+      setF(s => ({
+        ...s, title: (d.title || s.title).slice(0, 80), year: d.year ? String(d.year) : s.year, country: d.country || s.country,
+        genre: d.genre || s.genre, runtime: d.runtime ? String(d.runtime) : s.runtime, synopsis: (d.synopsis || '').slice(0, 1200),
+        poster_path: d.poster_path || '', tmdb_id: d.tmdb_id || 0,
+      }));
+      setHits(null);
+    } catch { setLookErr('くわしい情報を取れませんでした。もう一度お試しください。'); }
+    setLooking(false);
+  }
   const [err, setErr] = useState('');
   const [saving, setSaving] = useState(false);
   const set = (k: keyof typeof f) => (v: string | number) => setF(s => ({ ...s, [k]: v }));
@@ -149,12 +193,16 @@ export function CardForm({ circleId, edit }: { circleId: string; edit?: MovieCar
       fun: f.fun || null, depth: f.depth || null, caution: f.caution.trim(), point: f.point.trim(),
       for_whom: f.for_whom.trim(), where_to_watch: f.where_to_watch.trim(),
     };
+    const extra = { synopsis: f.synopsis.trim(), poster_path: f.poster_path || null, tmdb_id: f.tmdb_id || null };
     if (!row.title) return setErr('作品名を入れてください。');
     setSaving(true);
     const sb = supabase();
-    const { error } = edit
-      ? await sb.from('movie_cards').update({ ...row, updated_at: new Date().toISOString() }).eq('id', edit.id)
-      : await sb.from('movie_cards').insert({ ...row, circle_id: circleId, created_by: data.meId });
+    const save = (r: object) => edit
+      ? sb.from('movie_cards').update({ ...r, updated_at: new Date().toISOString() }).eq('id', edit.id)
+      : sb.from('movie_cards').insert({ ...r, circle_id: circleId, created_by: data.meId });
+    let { error } = await save({ ...row, ...extra });
+    // データベースの更新（0013）がまだのときは、あらすじなしで保存する
+    if (error && /synopsis|poster_path|tmdb_id/.test(error.message)) ({ error } = await save(row));
     setSaving(false);
     if (error) return setErr(errMsg(error));
     close();
@@ -165,7 +213,30 @@ export function CardForm({ circleId, edit }: { circleId: string; edit?: MovieCar
   return (
     <form onSubmit={submit}>
       <div className="mh"><h2>{edit ? '推しカードを直す' : '推しカードを書く'}</h2><span className="muted">{c.name}の「推しカード」に保管されます。いつ上映するかは、あとで決められます</span></div>
-      <label>作品名<input type="text" required maxLength={80} autoFocus value={f.title} onChange={e => set('title')(e.target.value)} placeholder="例：パプリカ" /></label>
+      <label>作品名
+        <div className="lookup">
+          <input type="text" required maxLength={80} autoFocus value={f.title} onChange={e => set('title')(e.target.value)} placeholder="例：パプリカ"
+            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); lookup(); } }} />
+          <button type="button" className="btn" disabled={looking} onClick={lookup}>{looking ? '調べています…' : '🔍 調べる'}</button>
+        </div>
+      </label>
+      <p className="muted" style={{ margin: '-4px 0 0', fontSize: 12 }}>作品名を入れて「調べる」を押すと、候補から選んで公開年・製作国・上映時間・ジャンル・あらすじを自動で入れられます。</p>
+      {lookErr && <div className="note" style={{ fontSize: 13 }}>{lookErr}</div>}
+      {hits && hits.length > 0 && (
+        <div className="hits" role="listbox" aria-label="候補">
+          {hits.map(h => (
+            <button key={h.tmdb_id} type="button" className="hit" onClick={() => pick(h)} disabled={looking}>
+              {h.poster_path ? <img src={poster(h.poster_path, 92)} alt="" loading="lazy" /> : <span className="noimg">🎬</span>}
+              <span><b>{h.title}</b>{h.year && <small>（{h.year}年）</small>}{h.original_title && h.original_title !== h.title && <small className="orig">{h.original_title}</small>}</span>
+            </button>
+          ))}
+          <button type="button" className="btn sm ghost" onClick={() => setHits(null)}>候補を閉じる（手で入力する）</button>
+        </div>
+      )}
+      {f.poster_path && (
+        <div className="picked"><img src={poster(f.poster_path, 92)} alt="" /><span className="muted">作品データベースから入れました。違うときは、もう一度「調べる」か、手で直してください。</span>
+          <button type="button" className="btn sm ghost" onClick={() => setF(s => ({ ...s, poster_path: '', tmdb_id: 0 }))}>画像を外す</button></div>
+      )}
       <div className="g3">
         <label>公開年<input type="number" min={1870} max={2100} inputMode="numeric" value={f.year} onChange={e => set('year')(e.target.value)} placeholder="例：2006" /></label>
         <label>製作国<input type="text" maxLength={40} value={f.country} onChange={e => set('country')(e.target.value)} placeholder="例：日本" /></label>
@@ -180,7 +251,9 @@ export function CardForm({ circleId, edit }: { circleId: string; edit?: MovieCar
       <label>注意点<input type="text" maxLength={200} value={f.caution} onChange={e => set('caution')(e.target.value)} placeholder="例：流血・ホラー描写あり／字幕のみ" /></label>
       <label>推しポイント<textarea maxLength={400} value={f.point} onChange={e => set('point')(e.target.value)} placeholder="ひとことで「ここを観てほしい」" /></label>
       <label>こんな人に<input type="text" maxLength={200} value={f.for_whom} onChange={e => set('for_whom')(e.target.value)} placeholder="例：〇〇が好きな人には刺さるはず" /></label>
-      <p className="muted" style={{ margin: 0, fontSize: 12 }}>ネタバレは書かないようにしましょう。</p>
+      <label>あらすじ<textarea maxLength={1200} value={f.synopsis} onChange={e => set('synopsis')(e.target.value)} placeholder="「調べる」で自動で入ります。ネタバレがあれば消してください" /></label>
+      <p className="muted" style={{ margin: 0, fontSize: 12 }}>ネタバレは書かないようにしましょう。カードでは、あらすじは押したときだけ開きます。</p>
+      {f.tmdb_id > 0 && <p className="muted" style={{ margin: 0, fontSize: 11 }}>{TMDB_NOTE}</p>}
       <div className="err">{err}</div>
       <div className="fa">
         <button type="button" className="btn ghost" onClick={close}>キャンセル</button>

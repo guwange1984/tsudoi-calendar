@@ -21,7 +21,7 @@ Discordのサークル向け、会員制の予定共有カレンダーです。
 
 ## セットアップ
 
-1. Supabase でプロジェクトを作り、SQL Editor で次の12個を順に実行する
+1. Supabase でプロジェクトを作り、SQL Editor で次の13個を順に実行する
    - `supabase/migrations/0001_init.sql`
    - `supabase/migrations/0002_discord_dispatch.sql`
    - `supabase/migrations/0003_grants.sql`
@@ -34,6 +34,7 @@ Discordのサークル向け、会員制の予定共有カレンダーです。
    - `supabase/migrations/0010_push_reminders.sql`（実行後、管理者が画面の「🔔 通知」で「この端末で通知を受け取る」を一度押すと、プッシュ通知の鍵が作られます）
    - `supabase/migrations/0011_notify_fixes.sql`
    - `supabase/migrations/0012_cards.sql`
+   - `supabase/migrations/0013_card_details.sql`
 2. Discord Developer Portal でアプリを作り、OAuth2 の Redirect に
    `https://<SupabaseのプロジェクトURL>/auth/v1/callback` を登録する
 3. Supabase の Authentication → Providers → Discord を有効にし、Client ID と Client Secret を入れる
@@ -43,6 +44,7 @@ Discordのサークル向け、会員制の予定共有カレンダーです。
 5. Vercel にこのリポジトリを読み込み、環境変数を設定する
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   - `TMDB_API_KEY`（任意。推しカードの「調べる」に使う。TMDBの「APIキー」または「APIの読み取りアクセストークン」。`NEXT_PUBLIC_` は付けない）
 
 ## 開発
 
