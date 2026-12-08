@@ -7,7 +7,18 @@ import { ArmButton, useApp } from './ctx';
 import { EventForm, EventModal } from './EventParts';
 
 const poster = (path: string | null | undefined, w = 185) => (path ? `https://image.tmdb.org/t/p/w${w}${path}` : '');
-const TMDB_NOTE = '作品情報：TMDB（このサービスはTMDBのAPIを使っていますが、TMDBの承認・認定を受けたものではありません）';
+const TMDB_NOTE = '作品情報：TMDB、配信情報：JustWatch（このサービスはTMDBのAPIを使っていますが、TMDBの承認・認定を受けたものではありません）。配信状況は変わることがあります';
+
+/* ---------- 注意点（選んで付ける） ---------- */
+export const CAUTIONS = [
+  '流血・暴力描写あり', 'ホラー・ショッキングな描写あり', '大きな音・驚かせる演出あり', '性的な描写あり',
+  '重いテーマ・つらい展開', '動物が傷つく描写あり', '点滅・激しい映像あり', '字幕のみ（吹替なし）', '長め（150分以上）',
+];
+const SEP = '／';
+function splitCaution(text: string) {
+  const parts = text.split(SEP).map(x => x.trim()).filter(Boolean);
+  return { picked: parts.filter(x => CAUTIONS.includes(x)), other: parts.filter(x => !CAUTIONS.includes(x)).join(SEP) };
+}
 
 /* ---------- カードの状態 ---------- */
 type CardState = 'stock' | 'planned' | 'done';
@@ -87,7 +98,7 @@ export function CardView({ card, compact }: { card: MovieCard; compact?: boolean
       </div>
       <Stars n={card.fun} label="エンタメ度" hint="気軽に楽しめるか" />
       <Stars n={card.depth} label="歯ごたえ" hint="考えさせる・難解か" />
-      {card.caution && <div className="mc-caution">⚠ {card.caution}</div>}
+      {card.caution && <div className="mc-caution">{card.caution.split(SEP).filter(Boolean).map(x => <span key={x}>⚠ {x}</span>)}</div>}
       {card.point && <p className="mc-point">{card.point}</p>}
       {card.synopsis && <details className="mc-syn"><summary>あらすじ</summary><p>{card.synopsis}</p></details>}
       {card.for_whom && <p className="mc-for">こんな人に：{card.for_whom}</p>}
@@ -143,6 +154,10 @@ export function CardForm({ circleId, edit }: { circleId: string; edit?: MovieCar
     caution: edit?.caution || '', point: edit?.point || '', for_whom: edit?.for_whom || '', where_to_watch: edit?.where_to_watch || '',
     synopsis: edit?.synopsis || '', poster_path: edit?.poster_path || '', tmdb_id: edit?.tmdb_id || 0,
   });
+  const init = splitCaution(edit?.caution || '');
+  const [cautions, setCautions] = useState<string[]>(init.picked);
+  const [otherCaution, setOtherCaution] = useState(init.other);
+  const toggleCaution = (c: string) => setCautions(xs => (xs.includes(c) ? xs.filter(x => x !== c) : [...xs, c]));
   type Hit = { tmdb_id: number; title: string; original_title: string; year: number | null; poster_path: string | null };
   const [hits, setHits] = useState<Hit[] | null>(null);
   const [looking, setLooking] = useState(false);
@@ -173,8 +188,9 @@ export function CardForm({ circleId, edit }: { circleId: string; edit?: MovieCar
       setF(s => ({
         ...s, title: (d.title || s.title).slice(0, 80), year: d.year ? String(d.year) : s.year, country: d.country || s.country,
         genre: d.genre || s.genre, runtime: d.runtime ? String(d.runtime) : s.runtime, synopsis: (d.synopsis || '').slice(0, 1200),
-        poster_path: d.poster_path || '', tmdb_id: d.tmdb_id || 0,
+        poster_path: d.poster_path || '', tmdb_id: d.tmdb_id || 0, where_to_watch: d.where_to_watch || s.where_to_watch,
       }));
+      if (d.runtime >= 150) setCautions(xs => (xs.includes('長め（150分以上）') ? xs : [...xs, '長め（150分以上）']));
       setHits(null);
     } catch { setLookErr('くわしい情報を取れませんでした。もう一度お試しください。'); }
     setLooking(false);
@@ -190,7 +206,7 @@ export function CardForm({ circleId, edit }: { circleId: string; edit?: MovieCar
     const num = (s: string) => { const n = parseInt(s, 10); return n > 0 ? n : null; };
     const row = {
       title: f.title.trim(), year: num(f.year), country: f.country.trim(), genre: f.genre.trim(), runtime: num(f.runtime),
-      fun: f.fun || null, depth: f.depth || null, caution: f.caution.trim(), point: f.point.trim(),
+      fun: f.fun || null, depth: f.depth || null, caution: [...CAUTIONS.filter(c => cautions.includes(c)), otherCaution.trim().replace(/\//g, '・')].filter(Boolean).join(SEP).slice(0, 200), point: f.point.trim(),
       for_whom: f.for_whom.trim(), where_to_watch: f.where_to_watch.trim(),
     };
     const extra = { synopsis: f.synopsis.trim(), poster_path: f.poster_path || null, tmdb_id: f.tmdb_id || null };
@@ -244,11 +260,19 @@ export function CardForm({ circleId, edit }: { circleId: string; edit?: MovieCar
       </div>
       <div className="g2">
         <label>ジャンル<input type="text" maxLength={60} value={f.genre} onChange={e => set('genre')(e.target.value)} placeholder="SF／ホラー／ドラマ／アニメ など" /></label>
-        <label>観られる場所<input type="text" maxLength={100} value={f.where_to_watch} onChange={e => set('where_to_watch')(e.target.value)} placeholder="例：配信サービス名、レンタルなど" /></label>
+        <label>観られる場所<input type="text" maxLength={100} value={f.where_to_watch} onChange={e => set('where_to_watch')(e.target.value)} placeholder="「調べる」で日本の配信サービスが入ります" /></label>
       </div>
       <StarInput label="エンタメ度" hint="気軽に楽しめるか" value={f.fun} onChange={set('fun')} />
       <StarInput label="歯ごたえ" hint="考えさせる・難解か" value={f.depth} onChange={set('depth')} />
-      <label>注意点<input type="text" maxLength={200} value={f.caution} onChange={e => set('caution')(e.target.value)} placeholder="例：流血・ホラー描写あり／字幕のみ" /></label>
+      <fieldset className="cautions">
+        <legend>注意点（当てはまるものを選ぶ）</legend>
+        <div className="cgrid">
+          {CAUTIONS.map(c => (
+            <label key={c} className="check"><input type="checkbox" checked={cautions.includes(c)} onChange={() => toggleCaution(c)} />{c}</label>
+          ))}
+        </div>
+        <input type="text" maxLength={80} value={otherCaution} onChange={e => setOtherCaution(e.target.value)} placeholder="そのほかの注意点があれば（任意）" aria-label="そのほかの注意点" />
+      </fieldset>
       <label>推しポイント<textarea maxLength={400} value={f.point} onChange={e => set('point')(e.target.value)} placeholder="ひとことで「ここを観てほしい」" /></label>
       <label>こんな人に<input type="text" maxLength={200} value={f.for_whom} onChange={e => set('for_whom')(e.target.value)} placeholder="例：〇〇が好きな人には刺さるはず" /></label>
       <label>あらすじ<textarea maxLength={1200} value={f.synopsis} onChange={e => set('synopsis')(e.target.value)} placeholder="「調べる」で自動で入ります。ネタバレがあれば消してください" /></label>

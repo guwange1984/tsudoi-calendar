@@ -572,3 +572,8 @@ table.matrix td.draft small{font-size:10.5px}
 .mc-poster{width:64px;height:96px;object-fit:cover;border-radius:6px;flex:none;background:var(--surface-2)}
 .mc-syn summary{cursor:pointer;font-size:13px;color:var(--accent);padding:4px 0}
 .mc-syn p{margin:4px 0 0;font-size:13.5px;white-space:pre-wrap;overflow-wrap:anywhere}
+.cautions{border:1px solid var(--line);border-radius:10px;padding:8px 12px 12px;margin:0;display:grid;gap:8px;min-width:0}
+.cautions legend{font-size:13px;color:var(--muted);font-weight:500;padding:0 4px}
+.cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px 12px}
+.cgrid .check{font-size:13.5px;color:var(--fg);font-weight:400;min-height:32px;align-items:center}
+.mc-caution{display:flex;flex-wrap:wrap;gap:4px 10px}

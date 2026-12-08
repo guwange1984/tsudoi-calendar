@@ -34,7 +34,22 @@ type SearchHit = { id: number; title: string; original_title: string; release_da
 type Detail = {
   id: number; title: string; original_title: string; release_date?: string; runtime?: number | null; overview?: string;
   poster_path?: string | null; genres?: { name: string }[]; production_countries?: { iso_3166_1: string; name: string }[];
+  'watch/providers'?: { results?: Record<string, { flatrate?: Prov[]; free?: Prov[]; ads?: Prov[]; rent?: Prov[]; buy?: Prov[] }> };
 };
+type Prov = { provider_name: string; display_priority?: number };
+
+/** 日本で観られる配信サービス（見放題・無料・レンタル）を短くまとめる。データは JustWatch 提供 */
+function whereJP(d: Detail) {
+  const jp = d['watch/providers']?.results?.JP;
+  if (!jp) return '';
+  const names = (xs?: Prov[]) => [...new Set([...(xs || [])].sort((a, b) => (a.display_priority ?? 99) - (b.display_priority ?? 99)).map(x => x.provider_name))];
+  const sub = names([...(jp.flatrate || []), ...(jp.free || []), ...(jp.ads || [])]).slice(0, 4);
+  const rent = names([...(jp.rent || []), ...(jp.buy || [])]).filter(n => !sub.includes(n)).slice(0, 3);
+  const parts = [sub.length ? `見放題：${sub.join('、')}` : '', rent.length ? `レンタル・購入：${rent.join('、')}` : ''].filter(Boolean);
+  let out = parts.join('／');
+  if (out.length > 100) out = out.slice(0, 99) + '…';
+  return out;
+}
 
 export async function GET(req: Request) {
   // ログインしている人だけが使える
@@ -48,7 +63,7 @@ export async function GET(req: Request) {
   try {
     if (id) {
       if (!/^\d{1,9}$/.test(id)) return Response.json({ error: 'bad_id' }, { status: 400 });
-      const d = (await tmdb(`/movie/${id}`, { language: 'ja-JP' })) as Detail;
+      const d = (await tmdb(`/movie/${id}`, { language: 'ja-JP', append_to_response: 'watch/providers' })) as Detail;
       return Response.json({
         tmdb_id: d.id,
         title: d.title || d.original_title,
@@ -59,6 +74,7 @@ export async function GET(req: Request) {
         country: (d.production_countries || []).map(c => regionJa?.of(c.iso_3166_1) || c.name).slice(0, 3).join('・'),
         synopsis: (d.overview || '').trim(),
         poster_path: d.poster_path || null,
+        where_to_watch: whereJP(d),
       });
     }
     if (!q) return Response.json({ results: [] });
