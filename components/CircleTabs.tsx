@@ -7,6 +7,7 @@ import {
 } from '@/lib/util';
 import { ArmButton, Avatar, copyText, useApp } from './ctx';
 import { CircleDangerZone, GroupsPanel } from './Groups';
+import { CardsToggle } from './Cards';
 
 export function MembersTab({ circle }: { circle: Circle }) {
   const { data, reload, toast } = useApp();
@@ -122,6 +123,7 @@ export function MembersTab({ circle }: { circle: Circle }) {
         {role === 'admin' && <p className="hint">追放した人は、このサークルの予定や投票が見られなくなり、出欠の回答も消えます。再参加を防ぎたいときは、招待リンクも新しく発行してください。管理者を追放するときは、先に「メンバーにする」を押してください。</p>}
       </section>
       <GroupsPanel circle={circle} />
+      <CardsToggle circle={circle} />
       <CircleDangerZone circle={circle} />
     </div>
   );

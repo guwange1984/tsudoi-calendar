@@ -16,6 +16,8 @@ export type Circle = {
   notify_3days_before: boolean;
   notify_day_of: boolean;
   notify_nudge: boolean;
+  /** 推しカードを使うか（0012 より前は undefined） */
+  use_cards?: boolean;
 };
 
 export type Member = { circle_id: string; user_id: string; role: Role };
@@ -50,6 +52,7 @@ export type EventRow = {
   created_by: string | null;
   slot: number | null;
   audience_all: boolean;
+  movie_card_id?: string | null;
 };
 
 export type Response = { event_id: string; user_id: string; status: Status; updated_at: string };
@@ -143,4 +146,26 @@ export type Data = {
   pollStatus: PollStatus[];
   answerSlots: AnswerSlot[];
   prefs: ReminderPrefs;
+  cards: MovieCard[];
+  cardMarks: CardMark[];
 };
+
+export type MovieCard = {
+  id: string;
+  circle_id: string;
+  created_by: string;
+  title: string;
+  year: number | null;
+  country: string;
+  genre: string;
+  runtime: number | null;
+  fun: number | null;
+  depth: number | null;
+  caution: string;
+  point: string;
+  for_whom: string;
+  where_to_watch: string;
+  screened: boolean;
+  created_at: string;
+};
+export type CardMark = { card_id: string; user_id: string; kind: 'want' | 'seen' };

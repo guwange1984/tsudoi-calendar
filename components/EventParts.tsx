@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
-import type { Audience, EventRow } from '@/lib/types';
+import type { Audience, EventRow, MovieCard } from '@/lib/types';
 import {
   AUDIENCE_ALL, REACTIONS, REPEAT, SLOTS, at, audienceOf, audienceText, audienceUsers, busyOf, slotFor, canManage, circleVar, clashText, clashes, errMsg, feePer, fmt, gcalUrl, hm, isFull,
   iso, left, myStatus, nameOf, off, parse, responsesOf, rsvpClosed, tm, waitlist, yen, yesCount,
@@ -9,6 +9,7 @@ import {
 import { ArmButton, Avatar, useApp } from './ctx';
 import { TimeSelect } from './Calendar';
 import { AudiencePicker, LimitedBadge, audienceError, saveAudience } from './Audience';
+import { CardView } from './Cards';
 
 type Extra = {
   reactions: { user_id: string; emoji: string }[];
@@ -123,6 +124,7 @@ export function EventModal({ id }: { id: string }) {
       {e.capacity && <div className={`capbar ${full ? 'full' : ''}`}><i style={{ width: `${Math.min(100, (yes / e.capacity) * 100)}%` }} /></div>}
       {cl.length > 0 && <div className="warn">⚠ {mv === 'yes' ? 'この予定は' : '参加すると'}、{clashText(cl)}と時間が{mv === 'yes' ? '重なっています' : '重なります'}。</div>}
       {e.description && <p className="desc">{e.description}</p>}
+      {(() => { const card = e.movie_card_id && data.cards.find(x => x.id === e.movie_card_id); return card ? <CardView card={card} compact /> : null; })()}
 
       <section className="sec">
         <h3>参加できますか？</h3>
@@ -213,17 +215,17 @@ export function EventModal({ id }: { id: string }) {
   );
 }
 
-export function EventForm({ circleId, edit, date }: { circleId: string; edit?: EventRow; date?: string }) {
+export function EventForm({ circleId, edit, date, card }: { circleId: string; edit?: EventRow; date?: string; card?: MovieCard }) {
   const { data, reload, toast, close, jump } = useApp();
   const c = data.circles.find(x => x.id === circleId)!;
   const [f, setF] = useState({
     type: edit?.type || 'event',
-    title: edit?.title || '',
+    title: edit?.title || (card ? `推し映画「${card.title}」`.slice(0, 40) : ''),
     date: edit?.date || date || off(0),
     start: edit ? hm(edit.start_time) : '19:00',
     end: edit ? hm(edit.end_time) : '21:00',
     place: edit?.place || '',
-    desc: edit?.description || '',
+    desc: edit?.description || (card ? [card.point, card.runtime ? `上映時間：約${card.runtime}分` : '', card.caution ? `注意点：${card.caution}` : ''].filter(Boolean).join('\n').slice(0, 500) : ''),
     rep: '',
     cnt: '4',
     cap: edit?.capacity ? String(edit.capacity) : '',
@@ -258,6 +260,7 @@ export function EventForm({ circleId, edit, date }: { circleId: string; edit?: E
       type: f.type, title: f.title.trim(), start_time: start, end_time: end, place: f.place.trim(), description: f.desc.trim(),
       capacity: cap > 0 ? cap : null, fee_type: feeType, fee_amount: feeType === 'none' ? 0 : fee,
       slot: slotFor(start, end), audience_all: aud.all,
+      ...(card ? { movie_card_id: card.id } : {}),
     };
     setSaving(true);
     const sb = supabase();
@@ -295,7 +298,7 @@ export function EventForm({ circleId, edit, date }: { circleId: string; edit?: E
 
   return (
     <form onSubmit={submit}>
-      <div className="mh"><h2>{edit ? '予定を編集' : '予定を作る'}</h2><span className="muted">{c.name}のカレンダーに追加されます</span></div>
+      <div className="mh"><h2>{edit ? '予定を編集' : card ? '上映会を作る' : '予定を作る'}</h2><span className="muted">{c.name}のカレンダーに追加されます{card && `。推しカード「${card.title}」と結びつき、カードは「上映予定」に移ります`}</span></div>
       <div className="seg" role="radiogroup" aria-label="種類">
         <label><input type="radio" name="ty" checked={f.type === 'event'} onChange={() => set('type')('event')} /><span>イベント</span></label>
         <label><input type="radio" name="ty" checked={f.type === 'vc'} onChange={() => set('type')('vc')} /><span>ボイスチャット</span></label>

@@ -13,6 +13,7 @@ import { CalNav, MonthGrid, MonthList, monthItems, type Item } from './Calendar'
 import { EventForm, EventModal } from './EventParts';
 import { PollCard, PollForm } from './PollParts';
 import { MembersTab, NotifyTab } from './CircleTabs';
+import { CardsTab } from './Cards';
 import { PersonalForm, PersonalModal, SyncModal } from './Personal';
 import WeekBoard from './WeekBoard';
 import { NotifySettings, UpcomingBanner } from './NotifySettings';
@@ -247,7 +248,8 @@ function CircleView({ circle, ui, setUi, move }: ViewProps & { circle: Circle })
     const ps = [...cps].sort((a, b) => Number(votingClosed(a)) - Number(votingClosed(b)));
     body = <div className="polls">{ps.length ? ps.map(p => <PollCard key={p.id} id={p.id} />)
       : <div className="panel"><p className="muted" style={{ margin: 0 }}>日程調整・投票はまだありません。「＋ 日程調整・投票」から作れます。</p></div>}</div>;
-  } else if (tab === 'news') body = <NotifyTab circle={circle} />;
+  } else if (tab === 'card' && circle.use_cards) body = <CardsTab circle={circle} />;
+  else if (tab === 'news') body = <NotifyTab circle={circle} />;
   else body = <MembersTab circle={circle} />;
 
   return (
@@ -262,6 +264,7 @@ function CircleView({ circle, ui, setUi, move }: ViewProps & { circle: Circle })
       <div className="tabs" role="tablist">
         <button className={tab === 'cal' ? 'on' : ''} onClick={() => setTab('cal')}>カレンダー</button>
         <button className={tab === 'poll' ? 'on' : ''} onClick={() => setTab('poll')}>日程調整・投票{unans > 0 && <span className="count">{unans}</span>}</button>
+        {circle.use_cards && <button className={tab === 'card' ? 'on' : ''} onClick={() => setTab('card')}>🎬 推しカード</button>}
         <button className={tab === 'news' ? 'on' : ''} onClick={() => setTab('news')}>Discordお知らせ</button>
         <button className={tab === 'mem' ? 'on' : ''} onClick={() => setTab('mem')}>メンバー・招待</button>
       </div>

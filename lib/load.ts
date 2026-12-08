@@ -1,5 +1,5 @@
 import { supabase } from './supabase/client';
-import type { AudienceRow, AvailShare, Availability, Data, EventRow, AnswerSlot, Group, GroupMember, PollAnswer, PollStatus, ReminderPrefs, Personal, PollOption, Profile } from './types';
+import type { CardMark, MovieCard, AudienceRow, AvailShare, Availability, Data, EventRow, AnswerSlot, Group, GroupMember, PollAnswer, PollStatus, ReminderPrefs, Personal, PollOption, Profile } from './types';
 import { off } from './util';
 
 const t5 = (t: string | null) => (t ? t.slice(0, 5) : null);
@@ -33,6 +33,11 @@ export async function loadData(meId: string): Promise<Data> {
     sb.from('poll_answer_slots').select('poll_id,user_id,date,slot,value'),
     sb.from('reminder_prefs').select('*').eq('user_id', meId).maybeSingle(),
   ]);
+  // 推しカード（0012 をまだ実行していなくても、ほかの画面は動くようにする）
+  const [cards, marks] = await Promise.all([
+    sb.from('movie_cards').select('*').order('created_at', { ascending: false }),
+    sb.from('movie_card_marks').select('card_id,user_id,kind'),
+  ]);
   const err = [profiles, circles, members, events, responses, polls, options, votes, personal, groups, groupMembers, pollAud, eventAud, auds, avail, shares, answers, status, aslots, prefs].find(r => r.error);
   if (err?.error) throw err.error;
   const profileMap: Record<string, Profile> = {};
@@ -58,6 +63,8 @@ export async function loadData(meId: string): Promise<Data> {
     pollAnswers: (answers.data || []) as PollAnswer[],
     pollStatus: (status.data || []) as PollStatus[],
     answerSlots: (aslots.data || []) as AnswerSlot[],
+    cards: (cards.error ? [] : cards.data || []) as MovieCard[],
+    cardMarks: (marks.error ? [] : marks.data || []) as CardMark[],
     prefs: { ...DEFAULT_PREFS, ...((prefs.data || {}) as Partial<ReminderPrefs>) },
   };
 }
@@ -82,6 +89,7 @@ export function migrationHint(msg: string): string | null {
   const missing = /schema cache|does not exist|Could not find/i.test(m);
   if (!missing) return null;
   const files: [RegExp, string][] = [
+    [/movie_card|use_cards/, '0012_cards.sql'],
     [/reminder_prefs|push_subscriptions|get_vapid_public/, '0010_push_reminders.sql'],
     [/my_poll_status|poll_answer_slots/, '0006_answer_status.sql'],
     [/availability|set_availability|poll_answers/, '0005_availability.sql'],
