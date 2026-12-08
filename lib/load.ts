@@ -1,5 +1,5 @@
 import { supabase } from './supabase/client';
-import type { CardMark, MovieCard, AudienceRow, AvailShare, Availability, Data, EventRow, AnswerSlot, Group, GroupMember, PollAnswer, PollStatus, ReminderPrefs, Personal, PollOption, Profile } from './types';
+import type { CardMark, CardTheme, MovieCard, ThemeEntry, ThemeVote, AudienceRow, AvailShare, Availability, Data, EventRow, AnswerSlot, Group, GroupMember, PollAnswer, PollStatus, ReminderPrefs, Personal, PollOption, Profile } from './types';
 import { off } from './util';
 
 const t5 = (t: string | null) => (t ? t.slice(0, 5) : null);
@@ -34,9 +34,12 @@ export async function loadData(meId: string): Promise<Data> {
     sb.from('reminder_prefs').select('*').eq('user_id', meId).maybeSingle(),
   ]);
   // 推しカード（0012 をまだ実行していなくても、ほかの画面は動くようにする）
-  const [cards, marks] = await Promise.all([
+  const [cards, marks, themes, entries, tvotes] = await Promise.all([
     sb.from('movie_cards').select('*').order('created_at', { ascending: false }),
     sb.from('movie_card_marks').select('card_id,user_id,kind'),
+    sb.from('card_themes').select('*').order('created_at', { ascending: false }),
+    sb.from('theme_entries').select('theme_id,card_id,added_by,created_at').order('created_at'),
+    sb.from('theme_votes').select('theme_id,card_id,user_id'),
   ]);
   const err = [profiles, circles, members, events, responses, polls, options, votes, personal, groups, groupMembers, pollAud, eventAud, auds, avail, shares, answers, status, aslots, prefs].find(r => r.error);
   if (err?.error) throw err.error;
@@ -65,6 +68,9 @@ export async function loadData(meId: string): Promise<Data> {
     answerSlots: (aslots.data || []) as AnswerSlot[],
     cards: (cards.error ? [] : cards.data || []) as MovieCard[],
     cardMarks: (marks.error ? [] : marks.data || []) as CardMark[],
+    themes: (themes.error ? [] : themes.data || []) as CardTheme[],
+    themeEntries: (entries.error ? [] : entries.data || []) as ThemeEntry[],
+    themeVotes: (tvotes.error ? [] : tvotes.data || []) as ThemeVote[],
     prefs: { ...DEFAULT_PREFS, ...((prefs.data || {}) as Partial<ReminderPrefs>) },
   };
 }
@@ -89,6 +95,7 @@ export function migrationHint(msg: string): string | null {
   const missing = /schema cache|does not exist|Could not find/i.test(m);
   if (!missing) return null;
   const files: [RegExp, string][] = [
+    [/card_themes|theme_entries|theme_votes|theme_results/, '0014_themes.sql'],
     [/movie_card|use_cards/, '0012_cards.sql'],
     [/reminder_prefs|push_subscriptions|get_vapid_public/, '0010_push_reminders.sql'],
     [/my_poll_status|poll_answer_slots/, '0006_answer_status.sql'],

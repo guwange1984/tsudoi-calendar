@@ -148,6 +148,10 @@ export type Data = {
   prefs: ReminderPrefs;
   cards: MovieCard[];
   cardMarks: CardMark[];
+  themes: CardTheme[];
+  themeEntries: ThemeEntry[];
+  /** 自分の投票だけ */
+  themeVotes: ThemeVote[];
 };
 
 export type MovieCard = {
@@ -172,3 +176,19 @@ export type MovieCard = {
   tmdb_id?: number | null;
 };
 export type CardMark = { card_id: string; user_id: string; kind: 'want' | 'seen' };
+export type CardTheme = {
+  id: string;
+  circle_id: string;
+  created_by: string;
+  title: string;
+  description: string;
+  screening_date: string | null;
+  submit_until: string;
+  vote_until: string;
+  votes_per_person: number;
+  decided_card_id: string | null;
+  decided_at: string | null;
+  created_at: string;
+};
+export type ThemeEntry = { theme_id: string; card_id: string; added_by: string; created_at: string };
+export type ThemeVote = { theme_id: string; card_id: string; user_id: string };

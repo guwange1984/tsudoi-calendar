@@ -14,6 +14,7 @@ import { EventForm, EventModal } from './EventParts';
 import { PollCard, PollForm } from './PollParts';
 import { MembersTab, NotifyTab } from './CircleTabs';
 import { CardsTab } from './Cards';
+import { themesToVote } from './Themes';
 import { PersonalForm, PersonalModal, SyncModal } from './Personal';
 import WeekBoard from './WeekBoard';
 import { NotifySettings, UpcomingBanner } from './NotifySettings';
@@ -264,7 +265,7 @@ function CircleView({ circle, ui, setUi, move }: ViewProps & { circle: Circle })
       <div className="tabs" role="tablist">
         <button className={tab === 'cal' ? 'on' : ''} onClick={() => setTab('cal')}>カレンダー</button>
         <button className={tab === 'poll' ? 'on' : ''} onClick={() => setTab('poll')}>日程調整・投票{unans > 0 && <span className="count">{unans}</span>}</button>
-        {circle.use_cards && <button className={tab === 'card' ? 'on' : ''} onClick={() => setTab('card')}>🎬 推しカード</button>}
+        {circle.use_cards && <button className={tab === 'card' ? 'on' : ''} onClick={() => setTab('card')}>🎬 推しカード{themesToVote(data, circle.id) > 0 && <span className="count">{themesToVote(data, circle.id)}</span>}</button>}
         <button className={tab === 'news' ? 'on' : ''} onClick={() => setTab('news')}>Discordお知らせ</button>
         <button className={tab === 'mem' ? 'on' : ''} onClick={() => setTab('mem')}>メンバー・招待</button>
       </div>

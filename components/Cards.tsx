@@ -5,6 +5,7 @@ import type { Circle, Data, MovieCard } from '@/lib/types';
 import { canManage, errMsg, fmt, nameOf, off, roleIn } from '@/lib/util';
 import { ArmButton, useApp } from './ctx';
 import { EventForm, EventModal } from './EventParts';
+import { ThemesSection } from './Themes';
 
 const poster = (path: string | null | undefined, w = 185) => (path ? `https://image.tmdb.org/t/p/w${w}${path}` : '');
 const TMDB_NOTE = '作品情報：TMDB、配信情報：JustWatch（このサービスはTMDBのAPIを使っていますが、TMDBの承認・認定を受けたものではありません）。配信状況は変わることがあります';
@@ -146,8 +147,9 @@ function StarInput({ label, hint, value, onChange }: { label: string; hint: stri
   );
 }
 
-export function CardForm({ circleId, edit }: { circleId: string; edit?: MovieCard }) {
+export function CardForm({ circleId, edit, themeId, onDone }: { circleId: string; edit?: MovieCard; themeId?: string; onDone?: () => void }) {
   const { data, reload, toast, close } = useApp();
+  const theme = themeId ? data.themes.find(t => t.id === themeId) : undefined;
   const [f, setF] = useState({
     title: edit?.title || '', year: edit?.year ? String(edit.year) : '', country: edit?.country || '', genre: edit?.genre || '',
     runtime: edit?.runtime ? String(edit.runtime) : '', fun: edit?.fun || 0, depth: edit?.depth || 0,
@@ -215,20 +217,24 @@ export function CardForm({ circleId, edit }: { circleId: string; edit?: MovieCar
     const sb = supabase();
     const save = (r: object) => edit
       ? sb.from('movie_cards').update({ ...r, updated_at: new Date().toISOString() }).eq('id', edit.id)
-      : sb.from('movie_cards').insert({ ...r, circle_id: circleId, created_by: data.meId });
-    let { error } = await save({ ...row, ...extra });
+      : sb.from('movie_cards').insert({ ...r, circle_id: circleId, created_by: data.meId }).select('id').single();
+    let res = await save({ ...row, ...extra });
     // データベースの更新（0013）がまだのときは、あらすじなしで保存する
-    if (error && /synopsis|poster_path|tmdb_id/.test(error.message)) ({ error } = await save(row));
+    if (res.error && /synopsis|poster_path|tmdb_id/.test(res.error.message)) res = await save(row);
+    let error = res.error;
+    // お題の候補として出すときは、候補にも入れる
+    const newId = (res.data as { id?: string } | null)?.id;
+    if (!error && themeId && newId) ({ error } = await sb.from('theme_entries').insert({ theme_id: themeId, card_id: newId, added_by: data.meId }));
     setSaving(false);
     if (error) return setErr(errMsg(error));
-    close();
     await reload();
-    toast(edit ? '推しカードを直しました' : '推しカードを箱に入れました');
+    if (onDone) onDone(); else close();
+    toast(edit ? '推しカードを直しました' : themeId ? '候補に出しました（推しカードの箱にも入っています）' : '推しカードを箱に入れました');
   }
 
   return (
     <form onSubmit={submit}>
-      <div className="mh"><h2>{edit ? '推しカードを直す' : '推しカードを書く'}</h2><span className="muted">{c.name}の「推しカード」に保管されます。いつ上映するかは、あとで決められます</span></div>
+      <div className="mh"><h2>{edit ? '推しカードを直す' : theme ? `お題「${theme.title}」に候補を出す` : '推しカードを書く'}</h2><span className="muted">{theme ? '推しカードとして書いて候補に出します。選ばれなくても、推しカードの箱に残ります' : `${c.name}の「推しカード」に保管されます。いつ上映するかは、あとで決められます`}</span></div>
       <label>作品名
         <div className="lookup">
           <input type="text" required maxLength={80} autoFocus value={f.title} onChange={e => set('title')(e.target.value)} placeholder="例：パプリカ"
@@ -280,8 +286,8 @@ export function CardForm({ circleId, edit }: { circleId: string; edit?: MovieCar
       {f.tmdb_id > 0 && <p className="muted" style={{ margin: 0, fontSize: 11 }}>{TMDB_NOTE}</p>}
       <div className="err">{err}</div>
       <div className="fa">
-        <button type="button" className="btn ghost" onClick={close}>キャンセル</button>
-        <button className="btn primary" disabled={saving}>{edit ? '保存する' : '箱に入れる'}</button>
+        <button type="button" className="btn ghost" onClick={() => (onDone ? onDone() : close())}>キャンセル</button>
+        <button className="btn primary" disabled={saving}>{edit ? '保存する' : theme ? '候補に出す' : '箱に入れる'}</button>
       </div>
     </form>
   );
@@ -308,6 +314,8 @@ export function CardsTab({ circle }: { circle: Circle }) {
 
   return (
     <div className="cards-tab">
+      <ThemesSection circle={circle} />
+      <h2 className="cards-h">推しカードの箱</h2>
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <p className="muted" style={{ margin: 0, fontSize: 13 }}>観てほしい作品を「推しカード」にして保管しておく場所です。上映会を作ると「上映予定」、終わると「上映済」に移ります。</p>
         <button className="btn primary" onClick={() => open(<CardForm circleId={circle.id} />)}>＋ 推しカードを書く</button>
