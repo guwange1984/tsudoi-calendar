@@ -154,9 +154,9 @@ export function PollCard({ id, showCircle, inModal }: { id: string; showCircle?:
 
 const candSort = (a: Cand, b: Cand) => (a.date + a.start).localeCompare(b.date + b.start);
 
-export function PollForm({ circleId, onCreated }: { circleId: string; onCreated?: () => void }) {
+export function PollForm({ circleId, onCreated, initialKind = 'date' }: { circleId: string; onCreated?: () => void; initialKind?: 'date' | 'choice' }) {
   const { data, reload, toast, close } = useApp();
-  const [kind, setKind] = useState<'date' | 'choice'>('date');
+  const [kind, setKind] = useState<'date' | 'choice'>(initialKind);
   const [title, setTitle] = useState('');
   const [desc, setDesc] = useState('');
   const [cands, setCands] = useState<Cand[]>([

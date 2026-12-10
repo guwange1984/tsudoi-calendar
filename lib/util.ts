@@ -248,3 +248,11 @@ export function myDraft(data: Data, pollId: string, date: string, slot: number) 
   if (myAnswerHere(data, pollId, date, slot)) return undefined;
   return myAvail(data, date, slot)?.value;
 }
+
+/** これからの予定のうち、自分に見えていて出欠をまだ答えていないもの */
+export function rsvpPending(data: Data) {
+  const mine = new Set(myCircles(data).map(c => c.id));
+  const t = off(0);
+  return data.events.filter(e => mine.has(e.circle_id) && e.date >= t && !myStatus(data, e.id) && !rsvpClosed(e))
+    .sort((a, b) => (a.date + (a.start_time || '')).localeCompare(b.date + (b.start_time || '')));
+}
