@@ -5,18 +5,19 @@ import { SUPABASE_KEY, SUPABASE_URL, keyKind, projectHost } from '@/lib/supabase
 import { loadData, migrationHint, signInWithDiscord } from '@/lib/load';
 import type { Circle, Data } from '@/lib/types';
 import {
-  answerState, answered, busyOf, circleVar, clashes, fmt, myAnswerHere, myDraft, optionWhen, tm, errMsg, fmtDT, isFull, myCircles, myStatus, optionsOf, parse, roleIn,
-  rsvpClosed, rsvpPending, votingClosed, waitlist, yesCount,
+  answerState, answered, busyOf, circleVar, clashes, fmt, myAnswerHere, myDraft, optionWhen, tm, errMsg, fmtDT, myCircles, myStatus, optionsOf, parse, roleIn,
+  rsvpClosed, rsvpPending, votingClosed, waitlist,
 } from '@/lib/util';
 import { AppCtx, useApp, type Ctx, type Tab, type View } from './ctx';
 import { CalNav, MonthGrid, MonthList, monthItems, type Item } from './Calendar';
-import { EventForm, EventModal } from './EventParts';
-import { PollCard, PollForm } from './PollParts';
+import { EventModal } from './EventParts';
+import { PollCard } from './PollParts';
 import { MembersTab, NotifyTab } from './CircleTabs';
 import { CardModal, CardsTab } from './Cards';
 import { ThemeModal, themesToVote } from './Themes';
 import { PersonalForm, PersonalModal, SyncModal } from './Personal';
 import WeekBoard from './WeekBoard';
+import { CircleMonth } from './Everyone';
 import { AnswerView, CreateSheet, HomeView, MoreView, TabBar, pendingItems } from './Shell';
 
 function load<T>(k: string, d: T): T { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }
@@ -42,7 +43,7 @@ function AppMain() {
   const [toastMsg, setToastMsg] = useState('');
   const toastTimer = useRef<ReturnType<typeof setTimeout>>();
   const now = new Date();
-  const [ui, setUi] = useState({ view: 'home' as View, circleId: '', tab: 'cal' as Tab, y: now.getFullYear(), m: now.getMonth(), showMaybe: true, showPoll: true });
+  const [ui, setUi] = useState({ answerCircle: '', view: 'home' as View, circleId: '', tab: 'cal' as Tab, y: now.getFullYear(), m: now.getMonth(), showMaybe: true, showPoll: true });
 
   useEffect(() => {
     const saved = load<{ view?: View; circleId?: string }>('tsudoi-ui', {});
@@ -133,8 +134,8 @@ function AppMain() {
   let circle: Circle | undefined = mine.find(c => c.id === ui.circleId);
   if (!circle) circle = mine[0];
   if ((view === 'circle' || view === 'settings') && !circle) view = 'home';
-  const goView = (v: View) => { setUi(u => ({ ...u, view: v, tab: v === 'circle' && (u.tab === 'news' || u.tab === 'mem') ? 'cal' : u.tab })); window.scrollTo({ top: 0 }); };
-  const openCreate = () => setModal(<CreateSheet circleId={circle?.id} />);
+  const goView = (v: View) => { setUi(u => ({ ...u, view: v, answerCircle: '', tab: v === 'circle' && (u.tab === 'news' || u.tab === 'mem') ? 'cal' : u.tab })); window.scrollTo({ top: 0 }); };
+  const openCreate = (cid?: string) => setModal(<CreateSheet circleId={cid || circle?.id} />);
   const pend = pendingItems(data).total;
   const move = (d: number) => setUi(u => {
     if (d === 0) { const t = new Date(); return { ...u, y: t.getFullYear(), m: t.getMonth() }; }
@@ -146,30 +147,25 @@ function AppMain() {
     <AppCtx.Provider value={ctx}>
       <header className="top"><div className="wrap">
         <div className="brand">つどいカレンダー</div>
-        {mine.length > 0 && (
-          <label className="cswitch" style={circle ? circleVar(circle.color) : undefined}>
-            <span className="dot" aria-hidden />
-            <select aria-label="サークルを切り替える" value={circle?.id || ''} onChange={e => setUi(u => ({ ...u, circleId: e.target.value, view: u.view === 'home' || u.view === 'my' || u.view === 'answer' || u.view === 'more' ? 'circle' : u.view }))}>
-              {mine.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </label>
-        )}
-        <a className="qbtn" href="/help" aria-label="使い方">？</a>
+        <div className="hd-right">
+          <a className="qbtn" href="/help" aria-label="使い方">？</a>
+          <button type="button" className={`morebtn ${view === 'more' || view === 'settings' ? 'on' : ''}`} onClick={() => goView('more')} aria-label="その他（通知・設定・ログアウト）">⋯</button>
+        </div>
       </div></header>
-      <TabBar view={view} onGo={goView} onCreate={openCreate} count={pend} />
+      <TabBar view={view} onGo={goView} onCreate={() => openCreate()} count={pend} />
       <main className="wrap">
         {mine.length === 0 && (view === 'my' || view === 'home') && (
           <div className="alert" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
             まだサークルに入っていません。招待リンクを押すか、「その他」→「サークルを追加」から参加・作成してください。
           </div>
         )}
-        {view === 'home' ? <HomeView circle={circle} onGo={goView} onCreate={openCreate} />
+        {view === 'home' ? <HomeView onGo={goView} />
           : view === 'my' ? <MyView ui={ui} setUi={setUi} move={move} />
           : view === 'week' ? <WeekBoard />
-          : view === 'answer' ? <AnswerView />
+          : view === 'answer' ? <AnswerView circleId={ui.answerCircle || undefined} onClear={() => setUi(u => ({ ...u, answerCircle: '' }))} />
           : view === 'more' ? <MoreView circle={circle} onGo={goView} onAddCircle={() => setModal(<AddCircle />)} onSettings={() => setUi(u => ({ ...u, view: 'settings', tab: 'mem' }))} />
           : view === 'settings' ? <SettingsView circle={circle!} tab={ui.tab === 'news' ? 'news' : 'mem'} setTab={t => setUi(u => ({ ...u, tab: t }))} onBack={() => goView('more')} />
-          : <CircleView circle={circle!} ui={ui} setUi={setUi} move={move} />}
+          : <CircleView circle={circle!} ui={ui} setUi={setUi} move={move} onCreate={openCreate} />}
       </main>
       <footer><div className="wrap"><span>つどいカレンダー</span><span>困ったときはサークルの管理者に相談してください</span></div></footer>
       {modal && (
@@ -195,7 +191,7 @@ function stBadge(data: Data, eventId: string, closed: boolean) {
   return closed ? <span className="st none">締め切り</span> : <span className="st none">未回答</span>;
 }
 
-type UI = { view: View; circleId: string; tab: Tab; y: number; m: number; showMaybe: boolean; showPoll: boolean };
+type UI = { answerCircle: string; view: View; circleId: string; tab: Tab; y: number; m: number; showMaybe: boolean; showPoll: boolean };
 type ViewProps = { ui: UI; setUi: React.Dispatch<React.SetStateAction<UI>>; move: (d: number) => void };
 
 function pollCandidates(data: Data, polls: Data['polls'], withSub: boolean, open: (n: ReactNode) => void): Item[] {
@@ -231,11 +227,10 @@ function candidateStatus(data: Data, pollId: string, o: Data['options'][number])
   return <span className="st todo">未回答</span>;
 }
 
-function CircleView({ circle, ui, setUi, move }: ViewProps & { circle: Circle }) {
+function CircleView({ circle, ui, setUi, move, onCreate }: ViewProps & { circle: Circle; onCreate: (cid?: string) => void }) {
   const ctx = useApp();
-  const { data, open } = ctx;
+  const { data } = ctx;
   const role = roleIn(data, circle.id);
-  const busy = busyOf(data);
   const cps = data.polls.filter(p => p.circle_id === circle.id);
   const unans = cps.filter(p => !votingClosed(p) && !answered(data, p)).length;
   const tab = ui.tab;
@@ -243,47 +238,29 @@ function CircleView({ circle, ui, setUi, move }: ViewProps & { circle: Circle })
   const [pollView, setPollView] = useState<'list' | 'cal'>(() => load<'list' | 'cal'>('tsudoi-pollview', 'list'));
   const choosePollView = (v: 'list' | 'cal') => { setPollView(v); store('tsudoi-pollview', v); };
   let body: ReactNode;
-  if (tab === 'cal') {
-    const items: Item[] = data.events.filter(e => e.circle_id === circle.id).map(e => ({
-      key: e.id, date: e.date, start: e.start_time, end: e.end_time, title: e.title, cls: e.type === 'vc' ? 'vc' : 'ev',
-      k: e.type === 'vc' ? 'VC' : undefined, full: isFull(data, e), style: circleVar(circle.color),
-      sub: e.repeat_label ? `${e.repeat_label}の予定` : undefined,
-      status: <>{!e.audience_all && <span className="st wait">🔒 限定</span>}{e.capacity ? (isFull(data, e) ? <span className="st clash">満員</span> : <span className="st none">{yesCount(data, e.id)}/{e.capacity}人</span>) : null}{stBadge(data, e.id, rsvpClosed(e))}</>,
-      clash: clashes({ date: e.date, start: e.start_time, end: e.end_time }, busy, e.id),
-      onOpen: () => open(<EventModal id={e.id} />),
-    }));
-    if (ui.showPoll) items.push(...pollCandidates(data, cps, false, open));
-    body = (
-      <>
-        <CalNav y={ui.y} m={ui.m} onMove={move} />
-        <div className="legend">
-          <span><i style={{ background: `color-mix(in srgb,var(--c${circle.color % 6}) 25%,var(--surface))` }} />イベント</span>
-          <span><i style={{ border: `1.5px solid var(--c${circle.color % 6})` }} />ボイスチャット</span>
-          <span><i style={{ border: '1.5px dashed var(--muted)' }} />日程調整の候補日</span>
-          <span><i className="cl" />あなたの予定と重なる</span>
-          <label className="check"><input type="checkbox" checked={ui.showPoll} onChange={() => setUi(u => ({ ...u, showPoll: !u.showPoll }))} />候補日を表示</label>
-        </div>
-        <MonthGrid y={ui.y} m={ui.m} items={items} onAdd={d => open(<EventForm circleId={circle.id} date={d} />)} />
-        <MonthList y={ui.y} m={ui.m} items={items} title="この月の予定" />
-      </>
-    );
+  if (tab === 'cal' || tab === 'news' || tab === 'mem') {
+    body = <CircleMonth circle={circle} y={ui.y} m={ui.m} onMove={move} />;
   } else if (tab === 'poll' && pollView === 'cal') {
     body = <WeekBoard circleId={circle.id} embedded />;
   } else if (tab === 'poll') {
     const ps = [...cps].sort((a, b) => Number(votingClosed(a)) - Number(votingClosed(b)));
     body = <div className="polls">{ps.length ? ps.map(p => <PollCard key={p.id} id={p.id} />)
-      : <div className="panel"><p className="muted" style={{ margin: 0 }}>日程調整・投票はまだありません。「＋ 日程調整・投票」から作れます。</p></div>}</div>;
-  } else if (tab === 'card' && circle.use_cards) body = <CardsTab circle={circle} />;
-  else if (tab === 'news') body = <NotifyTab circle={circle} />;
-  else body = <MembersTab circle={circle} />;
+      : <div className="panel"><p className="muted" style={{ margin: 0 }}>日程調整・投票はまだありません。「このサークルで予定を作る」→「みんなの都合を聞く」から作れます。</p></div>}</div>;
+  } else body = circle.use_cards ? <CardsTab circle={circle} /> : <CircleMonth circle={circle} y={ui.y} m={ui.m} onMove={move} />;
 
   return (
     <>
-      <section className="headrow">
-        <div><span className="eyebrow">みんなの予定</span><h1>{circle.name}</h1><p className="muted">メンバー{data.members.filter(m => m.circle_id === circle.id).length}人・あなたは{role === 'admin' ? '管理者' : 'メンバー'}です</p></div>
-        <div className="actions">
-          <button className="btn primary" onClick={() => open(<EventForm circleId={circle.id} />)}>＋ 予定を作る</button>
-          <button className="btn" onClick={() => open(<PollForm circleId={circle.id} onCreated={() => setTab('poll')} />)}>＋ みんなの都合を聞く</button>
+      <section className="panel circle-card">
+        <label className="csel" style={circleVar(circle.color)}>
+          <span className="ic" aria-hidden>👥</span>
+          <select aria-label="サークルを選ぶ" value={circle.id} onChange={e => setUi(u => ({ ...u, circleId: e.target.value }))}>
+            {myCircles(data).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </label>
+        <p className="muted cmeta">メンバー{data.members.filter(m => m.circle_id === circle.id).length}人・あなたは{role === 'admin' ? '管理者' : 'メンバー'}です</p>
+        <div className="cc-actions">
+          <button className="btn primary" onClick={() => onCreate(circle.id)}>＋ このサークルで予定を作る</button>
+          <button className="btn" onClick={() => setUi(u => ({ ...u, view: 'answer', answerCircle: circle.id }))}>💬 このサークルの回答（{pendingItems(data, circle.id).total}件）</button>
         </div>
       </section>
       <div className="tabs" role="tablist">

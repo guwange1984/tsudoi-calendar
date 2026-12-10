@@ -11,10 +11,10 @@ import { ThemeModal, phaseOf } from './Themes';
 import { NotifySettings } from './NotifySettings';
 
 /* ---------- 答えていないもの（全サークル） ---------- */
-export function pendingItems(data: Data) {
-  const mine = new Set(myCircles(data).map(c => c.id));
+export function pendingItems(data: Data, onlyCircle?: string) {
+  const mine = new Set(myCircles(data).map(c => c.id).filter(id => !onlyCircle || id === onlyCircle));
   const polls = data.polls.filter(p => mine.has(p.circle_id) && !votingClosed(p) && !answered(data, p));
-  const events = rsvpPending(data);
+  const events = rsvpPending(data).filter(e => mine.has(e.circle_id));
   const themes = data.themes.filter(t => mine.has(t.circle_id) && phaseOf(t) === 'vote'
     && !data.themeVotes.some(v => v.theme_id === t.id && v.user_id === data.meId)
     && data.themeEntries.some(e => e.theme_id === t.id));
@@ -38,7 +38,7 @@ export function TabBar({ view, onGo, onCreate, count }: { view: View; onGo: (v: 
         {item('my', '📅', '自分の予定')}
         <button type="button" className="tb make" onClick={onCreate}><span className="ic plus" aria-hidden>＋</span><span className="lb">作る</span></button>
         {item('answer', '💬', '回答', count)}
-        {item('more', '⋯', 'その他')}
+        {item('circle', '👥', 'みんなの予定')}
       </div>
     </nav>
   );
@@ -76,19 +76,20 @@ export function CreateSheet({ circleId }: { circleId?: string }) {
 }
 
 /* ---------- ホーム ---------- */
-export function HomeView({ circle, onGo, onCreate }: { circle?: Circle; onGo: (v: View) => void; onCreate: () => void }) {
+export function HomeView({ onGo }: { onGo: (v: View) => void }) {
   const { data, open } = useApp();
   const me = data.profiles[data.meId];
   const p = pendingItems(data);
   const mine = new Set(myCircles(data).map(c => c.id));
   const t = off(0), horizon = off(30);
+  const seen = new Set<string>();
   const upcoming = data.events
     .filter(e => mine.has(e.circle_id) && e.date >= t && e.date <= horizon)
     .filter(e => { const v = myStatus(data, e.id); return v === 'yes' || v === 'maybe' || v === 'wait'; })
     .sort((a, b) => (a.date + (a.start_time || '')).localeCompare(b.date + (b.start_time || '')))
-    .slice(0, 5);
-  const weekCount = data.events.filter(e => mine.has(e.circle_id) && e.date >= t && e.date <= off(6) && myStatus(data, e.id) === 'yes').length
-    + data.personal.filter(x => x.date >= t && x.date <= off(6)).length;
+    // 毎週の予定などは、次の1回だけ出す
+    .filter(e => { const k = e.series_id || e.id; if (seen.has(k)) return false; seen.add(k); return true; })
+    .slice(0, 3);
 
   return (
     <div className="home">
@@ -100,22 +101,16 @@ export function HomeView({ circle, onGo, onCreate }: { circle?: Circle; onGo: (v
           <button className="btn primary" onClick={() => onGo('answer')}>回答する</button>
         </div>
       )}
-      <div className="home-cards">
-        <button type="button" className="hcard" onClick={() => onGo('my')}><span className="ic" aria-hidden>📅</span><b>自分の予定を見る</b><small>{weekCount ? `今週 ${weekCount}件` : '今週の予定を確認'}</small></button>
-        <button type="button" className="hcard" onClick={onCreate}><span className="ic" aria-hidden>✏️</span><b>予定を作る</b><small>新しく決める</small></button>
-        <button type="button" className="hcard" onClick={() => onGo('answer')}><span className="ic" aria-hidden>💬</span><b>回答する</b><small>{p.total ? `${p.total}件` : 'いまはありません'}</small></button>
-        <button type="button" className="hcard" onClick={() => onGo('circle')} disabled={!circle}><span className="ic" aria-hidden>👥</span><b>みんなの予定</b><small>{circle ? circle.name : 'サークルの予定'}</small></button>
-      </div>
       <section className="home-up">
-        <h2>もうすぐの予定</h2>
-        {upcoming.length === 0 && <p className="muted empty">まだ予定はありません。「＋ 作る」から作れます。</p>}
+        <h2>📅 もうすぐの予定</h2>
+        {upcoming.length === 0 && <p className="muted empty">参加する予定はまだありません。「みんなの予定」でサークルの予定を見たり、「＋ 作る」から作ったりできます。</p>}
         {upcoming.map(e => {
           const c = data.circles.find(x => x.id === e.circle_id)!;
           const v = myStatus(data, e.id);
           return (
             <button key={e.id} type="button" className="up-row" onClick={() => open(<EventModal id={e.id} />)}>
-              <span className="when"><b>{fmt(e.date)}</b><small>{e.start_time ? tm(e.start_time, e.end_time) : '時間未定'}</small></span>
-              <span className="what"><b>{e.title}</b><small><i className="dot" style={circleVar(c.color)} />{c.name}</small></span>
+              <span className="up-ic" aria-hidden>{e.type === 'vc' ? '🎧' : '🎬'}</span>
+              <span className="what"><b>{e.title}</b><small>{fmt(e.date)} {e.start_time ? tm(e.start_time, e.end_time) : '時間未定'}・<i className="dot" style={circleVar(c.color)} />{c.name}{e.series_id ? `・${e.repeat_label || '繰り返し'}` : ''}</small></span>
               {v === 'yes' ? <span className="st yes">○ 参加</span> : v === 'maybe' ? <span className="st maybe">△ 未定</span> : <span className="st wait">待ち {waitlist(data, e.id).indexOf(data.meId) + 1}番目</span>}
             </button>
           );
@@ -126,15 +121,16 @@ export function HomeView({ circle, onGo, onCreate }: { circle?: Circle; onGo: (v
 }
 
 /* ---------- 回答（答えていないものをまとめて） ---------- */
-export function AnswerView() {
+export function AnswerView({ circleId, onClear }: { circleId?: string; onClear?: () => void }) {
   const { data, open } = useApp();
-  const p = pendingItems(data);
+  const p = pendingItems(data, circleId);
   const [showDone, setShowDone] = useState(false);
-  const mine = new Set(myCircles(data).map(c => c.id));
+  const mine = new Set(myCircles(data).map(c => c.id).filter(id => !circleId || id === circleId));
+  const only = circleId ? data.circles.find(c => c.id === circleId) : undefined;
   const done = data.polls.filter(x => mine.has(x.circle_id) && !votingClosed(x) && answered(data, x));
   return (
     <div className="answer">
-      <section className="headrow"><div><h1>回答</h1><p className="muted">答えていない予定や、みんなの都合を聞くものがまとめて出ます。</p></div></section>
+      <section className="headrow"><div><h1>回答</h1><p className="muted">{only ? <>「{only.name}」の答えていないものだけを出しています。<button className="linkish" onClick={onClear}>すべてのサークルを見る</button></> : '答えていない予定や、みんなの都合を聞くものが、すべてのサークル分まとめて出ます。'}</p></div></section>
       {p.total === 0 && <div className="panel"><p style={{ margin: 0 }}>🎉 いま答えていないものはありません。</p></div>}
       {p.events.length > 0 && (
         <section className="list">
