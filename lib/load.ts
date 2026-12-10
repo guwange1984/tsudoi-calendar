@@ -92,6 +92,7 @@ export async function signInWithDiscord(next = '/') {
 /** 「データベースの更新がまだ」のときに、どのファイルを実行すればよいかを返す */
 export function migrationHint(msg: string): string | null {
   const m = msg || '';
+  if (/poll_options_slot_time/.test(m)) return '0016_free_times.sql';
   const missing = /schema cache|does not exist|Could not find/i.test(m);
   if (!missing) return null;
   const files: [RegExp, string][] = [

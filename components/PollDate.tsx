@@ -3,11 +3,12 @@ import { useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import type { Audience, Poll, PollOption } from '@/lib/types';
 import {
-  SLOTS, answerState, fmt, audienceOf, audienceUsers, busyOf, canManage, clashes, errMsg, nameOf, myAnswerHere, myDraft, pollAnswersAt,
-  optionWhen, optionsOf, slotTimeOk, slotTimes, votingClosed,
+  answerState, fmt, audienceOf, audienceUsers, busyOf, canManage, clashes, errMsg, nameOf, myAnswerHere, myDraft, pollAnswersAt,
+  fromOptionRow, optionWhen, optionsOf, toOptionRow, votingClosed,
 } from '@/lib/util';
 import { ArmButton, useApp } from './ctx';
 import { AudiencePicker, audienceError, saveAudience } from './Audience';
+import { CandidateRow, candError, type Cand } from './Candidates';
 
 const MARK = { o: '○', t: '△', x: '×' } as const;
 type Val = 'o' | 't' | 'x';
@@ -194,14 +195,12 @@ export function PollAudienceForm({ pollId }: { pollId: string }) {
   );
 }
 
-type Row = { id?: string; date: string; slot: number; start: string; end: string };
-
-/** 候補をあとから直す：足す・外す・細かい時刻を変える（外しても回答は消えない） */
+/** 候補をあとから直す：足す・外す・時刻を変える（外しても回答は消えない） */
 export function CandidatesForm({ pollId }: { pollId: string }) {
   const { data, reload, toast, close } = useApp();
   const p = data.polls.find(x => x.id === pollId)!;
   const cur = optionsOf(data, p.id).filter(o => o.slot);
-  const [rows, setRows] = useState<Row[]>(cur.map(o => ({ id: o.id, date: o.date!, slot: o.slot!, start: o.start_time || '', end: o.end_time || '' })));
+  const [rows, setRows] = useState<Cand[]>(cur.map(o => ({ id: o.id, ...fromOptionRow(o) })));
   const [err, setErr] = useState('');
   const [saving, setSaving] = useState(false);
   const legacy = optionsOf(data, p.id).length - cur.length;
@@ -210,16 +209,17 @@ export function CandidatesForm({ pollId }: { pollId: string }) {
     ev.preventDefault();
     const keep = rows.filter(r => r.date);
     if (keep.length + legacy < 2) return setErr('候補は2つ以上にしてください。');
-    if (keep.some(r => !slotTimeOk(r.slot, r.start || null, r.end || null))) return setErr('細かい時刻は、選んだ時間帯の中にしてください。');
+    const ce = candError(keep);
+    if (ce) return setErr(ce);
     setSaving(true);
     const sb = supabase();
-    const sorted = [...keep].sort((a, b) => (a.date + a.slot + a.start).localeCompare(b.date + b.slot + b.start));
+    const sorted = [...keep].sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
     const removed = cur.filter(o => !keep.some(r => r.id === o.id)).map(o => o.id);
     let error = null;
     if (removed.length) ({ error } = await sb.from('poll_options').delete().in('id', removed));
     for (let i = 0; !error && i < sorted.length; i++) {
       const r = sorted[i];
-      const v = { date: r.date, slot: r.slot, start_time: r.start || null, end_time: r.start ? r.end || null : null, position: i };
+      const v = { ...toOptionRow(r.date, r.start, r.end), position: i };
       ({ error } = r.id ? await sb.from('poll_options').update(v).eq('id', r.id) : await sb.from('poll_options').insert({ ...v, poll_id: p.id }));
     }
     setSaving(false);
@@ -232,29 +232,13 @@ export function CandidatesForm({ pollId }: { pollId: string }) {
   return (
     <form onSubmit={submit}>
       <div className="mh"><span className="muted">{p.title}</span><h2>候補を直す</h2></div>
-      <p className="muted" style={{ margin: 0, fontSize: 13 }}>外した候補への回答は消えません。同じ日・同じ時間帯を足し直すと、そのまま数えられます。</p>
+      <p className="muted" style={{ margin: 0, fontSize: 13 }}>外した候補への回答は消えません。夜中の0時〜6時は、前の日の夜の続きとして扱います。</p>
       <div style={{ display: 'grid', gap: 8 }}>
-        {rows.map((r, i) => {
-          const times = slotTimes(r.slot);
-          const setR = (n: Partial<Row>) => setRows(rs => rs.map((x, j) => (j === i ? { ...x, ...n } : x)));
-          return (
-            <div className="cand2" key={r.id || `new-${i}`}>
-              <input type="date" aria-label="候補日" value={r.date} onChange={e => setR({ date: e.target.value })} />
-              <select aria-label="時間帯" value={r.slot} onChange={e => setR({ slot: +e.target.value, start: '', end: '' })}>
-                {SLOTS.map(s => <option key={s.n} value={s.n}>{s.label}</option>)}
-              </select>
-              <select aria-label="細かい開始時刻（任意）" value={r.start} onChange={e => setR({ start: e.target.value, end: e.target.value ? r.end : '' })}>
-                <option value="">開始</option>{times.slice(0, -1).map(t => <option key={t}>{t}</option>)}
-              </select>
-              <select aria-label="細かい終了時刻（任意）" value={r.end} disabled={!r.start} onChange={e => setR({ end: e.target.value })}>
-                <option value="">終了</option>{times.filter(t => t > r.start).map(t => <option key={t}>{t}</option>)}
-              </select>
-              <button type="button" className="btn sm ghost" aria-label="この候補を外す" onClick={() => setRows(rs => rs.filter((_, j) => j !== i))}>×</button>
-            </div>
-          );
-        })}
+        {rows.map((r, i) => (
+          <CandidateRow key={r.id || `new-${i}`} c={r} onChange={n => setRows(rs => rs.map((x, j) => (j === i ? n : x)))} onRemove={() => setRows(rs => rs.filter((_, j) => j !== i))} />
+        ))}
       </div>
-      <button type="button" className="btn sm" style={{ justifySelf: 'start' }} onClick={() => setRows(rs => [...rs, { date: '', slot: 4, start: '', end: '' }])}>＋ 候補を追加</button>
+      <button type="button" className="btn sm" style={{ justifySelf: 'start' }} onClick={() => setRows(rs => [...rs, { date: '', start: rs[rs.length - 1]?.start || '19:00', end: rs[rs.length - 1]?.end || '' }])}>＋ 候補を追加</button>
       {legacy > 0 && <p className="muted" style={{ margin: 0, fontSize: 12 }}>時間帯のない以前の形式の候補（{legacy}件）は、そのまま残ります。</p>}
       <div className="err">{err}</div>
       <div className="fa"><button type="button" className="btn ghost" onClick={close}>キャンセル</button><button className="btn primary" disabled={saving}>保存する</button></div>
@@ -291,7 +275,7 @@ export function AnswerMatrix({ p }: { p: Poll }) {
                 return (
                   <th key={o.id}>
                     <button type="button" className="linkish" onClick={() => open(<SlotDetail pollId={p.id} optionId={o.id} />)}>
-                      {fmt(o.date!)}<br /><small>{w.label.replace(/^\S+\s/, '')}</small>
+                      {fmt(w.date)}<br /><small>{w.label.replace(/^\S+\s/, '')}</small>
                     </button>
                   </th>
                 );

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import type { Audience, EventRow, MovieCard } from '@/lib/types';
 import {
-  AUDIENCE_ALL, REACTIONS, REPEAT, SLOTS, at, audienceOf, audienceText, audienceUsers, busyOf, slotFor, canManage, circleVar, clashText, clashes, errMsg, feePer, fmt, gcalUrl, hm, isFull,
+  AUDIENCE_ALL, REACTIONS, REPEAT, at, audienceOf, audienceText, audienceUsers, busyOf, slotFor, canManage, circleVar, clashText, clashes, errMsg, feePer, fmt, gcalUrl, hm, isFull,
   iso, left, myStatus, nameOf, off, parse, responsesOf, rsvpClosed, tm, waitlist, yen, yesCount,
 } from '@/lib/util';
 import { ArmButton, Avatar, useApp } from './ctx';
@@ -238,8 +238,6 @@ export function EventForm({ circleId, edit, date, card }: { circleId: string; ed
   const [err, setErr] = useState('');
   const [saving, setSaving] = useState(false);
   const set = (k: keyof typeof f) => (v: string | boolean) => setF(s => ({ ...s, [k]: v }));
-  const pickSlot = (n: string) => { const sl = SLOTS.find(x => String(x.n) === n); if (sl) setF(s => ({ ...s, start: sl.start, end: sl.end })); };
-  const curSlot = slotFor(f.start || null, f.end || null);
   const laterInSeries = edit?.series_id ? data.events.filter(x => x.series_id === edit.series_id && x.date > edit.date).length : 0;
   const cl = f.date ? clashes({ date: f.date, start: f.start || null, end: f.end || null }, busyOf(data), edit?.id) : [];
   const advOpen = !!edit && (!!edit.capacity || !!edit.rsvp_by || edit.fee_type !== 'none');
@@ -309,12 +307,6 @@ export function EventForm({ circleId, edit, date, card }: { circleId: string; ed
         <TimeSelect id="f-start" label="開始" value={f.start} onChange={set('start')} />
         <TimeSelect id="f-end" label="終了" value={f.end} onChange={set('end')} />
       </div>
-      <label>時間帯から選ぶ
-        <select id="f-slot" value={curSlot ? String(curSlot) : ''} onChange={e => pickSlot(e.target.value)}>
-          <option value="">{f.start ? '時間帯の外（上の時刻のまま）' : '選ばない'}</option>
-          {SLOTS.map(sl => <option key={sl.n} value={sl.n}>{sl.n === 6 ? '1–3時（深夜）' : sl.label}</option>)}
-        </select>
-      </label>
       {cl.length > 0 && <div className="warn">⚠ {clashText(cl)}と時間が重なっています。このまま保存することもできます。</div>}
       {!edit && (
         <div className="g2">

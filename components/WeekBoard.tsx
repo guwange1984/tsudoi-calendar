@@ -1,4 +1,5 @@
 'use client';
+import { PollDesc, PollInfoForm } from './PollInfo';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import type { EventRow, Poll } from '@/lib/types';
@@ -20,7 +21,7 @@ function weekStart(d: string) { const x = parse(d); x.setDate(x.getDate() - x.ge
 
 /**
  * 予定がカレンダーのどのマスに入るか。時刻が重なる時間帯すべてに入れる（13–18時なら13–15と16–18）。
- * 「翌1–3時」は前の日の夜に置く。どの時間帯にも重ならなければ「時間帯の外」（slot 0）。終日は []
+ * 深夜（0〜6時）は前の日の夜に置く。終日は []
  */
 function eventCells(e: { date: string; start_time: string | null; end_time: string | null }): Cell[] {
   if (!e.start_time) return [];
@@ -28,13 +29,14 @@ function eventCells(e: { date: string; start_time: string | null; end_time: stri
   const en = e.end_time ? mins(e.end_time) : s + 60;
   const out: Cell[] = [];
   for (const sl of SLOTS) {
-    if (sl.n === 6) { if (s < 180 && en > 60) out.push({ date: addDays(e.date, -1), slot: 6 }); continue; }
+    if (sl.n === 6) { if (s < 360) out.push({ date: addDays(e.date, -1), slot: 6 }); continue; }
     const ss = mins(sl.start), se = sl.end === '24:00' ? 1440 : mins(sl.end);
     if (s < se && en > ss) out.push({ date: e.date, slot: sl.n });
   }
   return out.length ? out : [{ date: e.date, slot: 0 }];
 }
-const ROWS = [{ n: 0, label: '時間帯の外', short: '外' }, ...SLOTS.map(s => ({ n: s.n, label: s.label, short: s.label.replace('時', '') }))];
+// 時間帯はすき間なく6つ（深夜は前の日の夜の続き）。どの時間帯にも入らない予定はなくなったので「時間帯の外」の行は出さない
+const ROWS = [{ n: 0, label: '時刻なし', short: '他' }, ...SLOTS.map(s => ({ n: s.n, label: s.label, short: s.short }))];
 
 export default function WeekBoard({ circleId, embedded }: { circleId?: string; embedded?: boolean } = {}) {
   const { data, reload, toast, open } = useApp();
@@ -181,7 +183,7 @@ export default function WeekBoard({ circleId, embedded }: { circleId?: string; e
             <a className="wb-jump" href="#wb-listpanel">別のイベントを選ぶ・重ねる（① イベント一覧へ）↓</a>
             {mainPoll ? (
               <div style={{ display: 'grid', gap: 10 }}>
-                <div><b className="wb-title">{mainPoll.title}</b><div className="audline">{circleOf(mainPoll.circle_id).name}・見せる相手：<b>{audienceText(data, 'poll', mainPoll)}</b>（{audienceUsers(data, 'poll', mainPoll).length}人）</div></div>
+                <div><b className="wb-title">{mainPoll.title}</b><PollDesc text={mainPoll.description} /><div className="audline">{circleOf(mainPoll.circle_id).name}・見せる相手：<b>{audienceText(data, 'poll', mainPoll)}</b>（{audienceUsers(data, 'poll', mainPoll).length}人）</div></div>
                 <div className="wb-cands" aria-label="候補へ移動">
                   {optionsOf(data, mainPoll.id).filter(o => o.slot).map(o => {
                     const on = !!sel && sel.date === o.date && sel.slot === o.slot;
@@ -196,6 +198,7 @@ export default function WeekBoard({ circleId, embedded }: { circleId?: string; e
                 <AnswerStatus p={mainPoll} />
                 {canManage(data, mainPoll) && !votingClosed(mainPoll) && (
                   <div className="row">
+                    <button className="btn sm" onClick={() => open(<PollInfoForm pollId={mainPoll.id} />)}>概要を直す</button>
                     <button className="btn sm" onClick={() => open(<PollAudienceForm pollId={mainPoll.id} />)}>調整相手を変える</button>
                     <button className="btn sm" onClick={() => open(<CandidatesForm pollId={mainPoll.id} />)}>候補を直す</button>
                   </div>
@@ -236,7 +239,7 @@ export default function WeekBoard({ circleId, embedded }: { circleId?: string; e
                     {busy.allDay[d] && <small title={busy.allDay[d].join('、')}>終日：{busy.allDay[d].join('、')}</small>}
                   </div>
                 ))}
-                {ROWS.map(r => renderRow(r.n, r.label, r.short))}
+                {ROWS.filter(r => r.n !== 0).map(r => renderRow(r.n, r.label, r.short))}
               </div>
             </div>
           </section>
@@ -311,7 +314,7 @@ export default function WeekBoard({ circleId, embedded }: { circleId?: string; e
         {subsHere.length > 0 && <div className="audline">重ねている予定：<b>{subsHere.map(s => s.title).join('、')}</b></div>}
         {(busy.byCell[key] || []).length > 0 && <div className="audline">あなたの予定：<b>{busy.byCell[key].map(b => `${b.time} ${b.title}`).join('、')}</b></div>}
         <div className="audline">「{mainPoll?.title || 'メイン'}」での回答：<b>{avail.length ? avail.map(a => `${a.user_id === data.meId ? 'あなた' : nameOf(data, a.user_id)}${MARK[a.value]}`).join('、') : 'なし'}</b></div>
-        {sel.slot === 0 && <p className="muted" style={{ margin: 0, fontSize: 13 }}>6つの時間帯のどれにも入らない時刻の予定です。日程調整の候補にはできません。</p>}
+        {sel.slot === 0 && <p className="muted" style={{ margin: 0, fontSize: 13 }}>時刻の決まっていない予定です。</p>}
         {mainPoll && canManage(data, mainPoll) && !votingClosed(mainPoll) && sel.slot > 0 && (
           <div className="row"><button className="btn sm" onClick={() => addCandidate(mainPoll, sel)}>この枠を「{mainPoll.title}」の候補に足す</button></div>
         )}

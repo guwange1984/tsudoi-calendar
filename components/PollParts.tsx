@@ -3,14 +3,16 @@ import { useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import type { Audience, Poll } from '@/lib/types';
 import {
-  AUDIENCE_ALL, SLOTS, answerState, answered, myAvail, myStatus, audienceText, audienceUsers, canManage, circleVar, errMsg, firstName,
-  fmtDT, left, nameOf, off, optionWhen, optionsOf, pollPast, slotTimeOk, slotTimes, votingClosed,
+  AUDIENCE_ALL, answerState, answered, myAvail, myStatus, audienceText, audienceUsers, canManage, circleVar, errMsg, firstName,
+  fmtDT, left, nameOf, off, optionWhen, optionsOf, pollPast, toOptionRow, votingClosed,
 } from '@/lib/util';
 import { ArmButton, useApp } from './ctx';
 import { TimeSelect } from './Calendar';
 import { EventModal } from './EventParts';
 import { AudiencePicker, LimitedBadge, audienceError, saveAudience } from './Audience';
 import { AnswerMatrix, AnswerStatus, CandidatesForm, DateRows, PollAudienceForm } from './PollDate';
+import { CandidateRow, candError, type Cand } from './Candidates';
+import { PollDesc, PollInfoForm } from './PollInfo';
 
 function Deadline({ p }: { p: Poll }) {
   if (!p.deadline) return null;
@@ -64,7 +66,7 @@ export function PollCard({ id, showCircle, inModal }: { id: string; showCircle?:
         <span className="kind">{kindLabel}</span>{!p.audience_all && <LimitedBadge />}{state}
         <h3>{p.title}</h3>
       </header>
-      {p.description && <p>{p.description}</p>}
+      <PollDesc text={p.description} />
       {!p.audience_all && <div className="audline">見せる相手：<b>{audienceText(data, 'poll', p)}</b>（{people.length}人）</div>}
       {showDeadline && <Deadline p={p} />}
     </>
@@ -103,6 +105,7 @@ export function PollCard({ id, showCircle, inModal }: { id: string; showCircle?:
           <span className="muted">作成：{nameOf(data, p.created_by)}{mgr && '。「この日に決定」で予定が作られ、この日程調整で○と答えた人は「参加」、△の人は「未定」として入ります。見せる相手もそのまま引き継ぎます。'}</span>
           {mgr && (
             <span className="row">
+              <button className="btn sm" onClick={() => open(<PollInfoForm pollId={p.id} />)}>概要を直す</button>
               {!closed && <button className="btn sm" onClick={() => open(<PollAudienceForm pollId={p.id} />)}>調整相手を変える</button>}
               {!closed && <button className="btn sm" onClick={() => open(<CandidatesForm pollId={p.id} />)}>候補を直す</button>}
               <ArmButton onConfirm={remove}>削除</ArmButton>
@@ -139,6 +142,7 @@ export function PollCard({ id, showCircle, inModal }: { id: string; showCircle?:
         <span className="muted">{p.multi ? 'いくつでも選べます' : '1つ選んでください'}・投票 {voters.length}人／見せる相手 {people.length}人・作成：{nameOf(data, p.created_by)}</span>
         {mgr && (
           <span className="row">
+            <button className="btn sm" onClick={() => open(<PollInfoForm pollId={p.id} />)}>概要を直す</button>
             {!pollPast(p) && <button className="btn sm" onClick={toggleClosed}>{p.closed ? '投票を再開' : '今すぐ締め切る'}</button>}
             <ArmButton onConfirm={remove}>削除</ArmButton>
           </span>
@@ -148,28 +152,7 @@ export function PollCard({ id, showCircle, inModal }: { id: string; showCircle?:
   );
 }
 
-type Cand = { date: string; slot: number; start: string; end: string };
-
-function CandidateRow({ c, onChange, onRemove }: { c: Cand; onChange: (c: Cand) => void; onRemove: () => void }) {
-  const times = slotTimes(c.slot);
-  return (
-    <div className="cand2">
-      <input type="date" aria-label="候補日" value={c.date} onChange={e => onChange({ ...c, date: e.target.value })} />
-      <select aria-label="時間帯" value={c.slot} onChange={e => onChange({ ...c, slot: +e.target.value, start: '', end: '' })}>
-        {SLOTS.map(s => <option key={s.n} value={s.n}>{s.label}</option>)}
-      </select>
-      <select aria-label="細かい開始時刻（任意）" value={c.start} onChange={e => onChange({ ...c, start: e.target.value, end: e.target.value ? c.end : '' })}>
-        <option value="">開始</option>
-        {times.slice(0, -1).map(t => <option key={t}>{t}</option>)}
-      </select>
-      <select aria-label="細かい終了時刻（任意）" value={c.end} disabled={!c.start} onChange={e => onChange({ ...c, end: e.target.value })}>
-        <option value="">終了</option>
-        {times.filter(t => t > c.start).map(t => <option key={t}>{t}</option>)}
-      </select>
-      <button type="button" className="btn sm ghost" aria-label="この候補を消す" onClick={onRemove}>×</button>
-    </div>
-  );
-}
+const candSort = (a: Cand, b: Cand) => (a.date + a.start).localeCompare(b.date + b.start);
 
 export function PollForm({ circleId, onCreated }: { circleId: string; onCreated?: () => void }) {
   const { data, reload, toast, close } = useApp();
@@ -177,7 +160,7 @@ export function PollForm({ circleId, onCreated }: { circleId: string; onCreated?
   const [title, setTitle] = useState('');
   const [desc, setDesc] = useState('');
   const [cands, setCands] = useState<Cand[]>([
-    { date: off(7), slot: 4, start: '', end: '' }, { date: off(8), slot: 4, start: '', end: '' }, { date: off(14), slot: 2, start: '', end: '' },
+    { date: off(7), start: '19:00', end: '21:00' }, { date: off(8), start: '19:00', end: '21:00' }, { date: off(14), start: '13:00', end: '15:00' },
   ]);
   const [labels, setLabels] = useState(['', '', '']);
   const [multi, setMulti] = useState(false);
@@ -198,10 +181,10 @@ export function PollForm({ circleId, onCreated }: { circleId: string; onCreated?
       if (x <= new Date()) return setErr('締め切りは今より後の日時にしてください。');
       deadline = x.toISOString();
     }
-    const dateOpts = cands.filter(c => c.date).sort((a, b) => (a.date + a.slot + a.start).localeCompare(b.date + b.slot + b.start));
+    const dateOpts = cands.filter(c => c.date).sort(candSort);
     const choiceOpts = labels.map(l => l.trim()).filter(Boolean);
     if (kind === 'date' && dateOpts.length < 2) return setErr('候補を2つ以上入れてください。');
-    if (kind === 'date' && dateOpts.some(c => !slotTimeOk(c.slot, c.start || null, c.end || null))) return setErr('細かい時刻は、選んだ時間帯の中にしてください。');
+    if (kind === 'date' && candError(dateOpts)) return setErr(candError(dateOpts));
     if (kind === 'choice' && choiceOpts.length < 2) return setErr('選択肢を2つ以上入れてください。');
     const aErr = audienceError(aud);
     if (aErr) return setErr(aErr);
@@ -212,7 +195,7 @@ export function PollForm({ circleId, onCreated }: { circleId: string; onCreated?
       .select('id').single();
     if (error || !poll) { setSaving(false); return setErr(errMsg(error)); }
     const rows = kind === 'date'
-      ? dateOpts.map((c, i) => ({ poll_id: poll.id, position: i, date: c.date, slot: c.slot, start_time: c.start || null, end_time: c.start ? c.end || null : null }))
+      ? dateOpts.map((c, i) => ({ poll_id: poll.id, position: i, ...toOptionRow(c.date, c.start, c.end) }))
       : choiceOpts.map((l, i) => ({ poll_id: poll.id, position: i, label: l }));
     const { error: e2 } = await sb.from('poll_options').insert(rows);
     const e3 = e2 ? null : await saveAudience('poll', [poll.id], aud);
@@ -232,16 +215,16 @@ export function PollForm({ circleId, onCreated }: { circleId: string; onCreated?
         <label><input type="radio" name="pk" checked={kind === 'choice'} onChange={() => setKind('choice')} /><span>投票</span></label>
       </div>
       <label>タイトル<input type="text" id="pl-title" required maxLength={40} autoFocus value={title} onChange={e => setTitle(e.target.value)} placeholder={kind === 'date' ? '例：新年会の日程調整' : '例：今夜の夕飯は？'} /></label>
-      <label>説明（任意）<textarea id="pl-desc" maxLength={300} value={desc} onChange={e => setDesc(e.target.value)} placeholder="場所の予定など" /></label>
+      <label>説明（任意）<textarea id="pl-desc" maxLength={1000} rows={4} value={desc} onChange={e => setDesc(e.target.value)} placeholder="場所の予定など" /></label>
       {kind === 'date' ? (
         <div className="sec"><h3>候補（○△×で答えてもらいます）</h3>
-          <p className="muted" style={{ margin: 0, fontSize: 12 }}>時間帯を選び、必要なら細かい開始・終了時刻（例 19:30–21:00）も付けられます（空欄なら時間帯のまま）。「翌1–3時」は前日の夜として扱います。</p>
+          <p className="muted" style={{ margin: 0, fontSize: 12 }}>日付と開始時刻（15分きざみ）を選びます。終了時刻は空欄でもかまいません。夜中の0時〜6時は、前の日の夜の続きとして扱います。</p>
           <div style={{ display: 'grid', gap: 8 }}>
             {cands.map((c, i) => (
               <CandidateRow key={i} c={c} onChange={n => setCands(cs => cs.map((x, j) => (j === i ? n : x)))} onRemove={() => setCands(cs => cs.filter((_, j) => j !== i))} />
             ))}
           </div>
-          <button type="button" className="btn sm" style={{ justifySelf: 'start' }} onClick={() => setCands(cs => [...cs, { date: '', slot: 4, start: '', end: '' }])}>＋ 候補を追加</button>
+          <button type="button" className="btn sm" style={{ justifySelf: 'start' }} onClick={() => setCands(cs => [...cs, { date: '', start: cs[cs.length - 1]?.start || '19:00', end: cs[cs.length - 1]?.end || '' }])}>＋ 候補を追加</button>
         </div>
       ) : (
         <div className="sec"><h3>選択肢</h3>

@@ -361,7 +361,7 @@ img{max-width:100%}
 .check.aud small{display:block;font-size:11.5px;color:var(--muted);font-weight:400}
 .audline{font-size:13px;color:var(--muted)}
 .audline b{color:var(--fg);font-weight:500}
-.cand2{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,.9fr) minmax(0,.9fr) auto;gap:8px;align-items:center}
+.cand2{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:center}
 .cand2 select,.cand2 input{min-width:0}
 .grp{display:grid;gap:4px;padding:10px 0;border-bottom:1px solid var(--line)}
 .grp:last-child{border-bottom:0}
@@ -369,8 +369,9 @@ img{max-width:100%}
 .grp .gh b{font-weight:600}
 .grp .gm{font-size:13px;color:var(--muted)}
 @media (max-width:600px){
-  .cand2{grid-template-columns:1fr 1fr;padding-bottom:10px;border-bottom:1px dashed var(--line)}
-  .cand2>button{grid-column:1/-1;justify-self:end}
+  .cand2{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;padding-bottom:10px;border-bottom:1px dashed var(--line)}
+  .cand2>input[type=date]{grid-column:1/3}
+  .cand2>button{grid-column:3;grid-row:1}
 }
 .linkish{border:1px dashed transparent;background:none;border-radius:8px;padding:4px 8px;cursor:pointer}
 .linkish:hover{border-color:var(--line);background:var(--surface-2)}
@@ -607,3 +608,7 @@ table.matrix td.draft small{font-size:10.5px}
 .tent-foot small{margin-right:auto}
 .tvotes{font-weight:700;font-size:15px;font-variant-numeric:tabular-nums}
 .tent-foot .btn.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:700}
+.pdesc p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.7}
+.pdesc.clamp p{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.pdesc .more{font-size:13px;color:var(--accent);padding:2px 0}
+.wb-title+.pdesc{margin-top:4px}

@@ -134,53 +134,62 @@ export function inviteMessage(circleName: string, code: string) {
 }
 export function errMsg(e: unknown) {
   const m = (e as { message?: string })?.message || String(e);
+  if (/poll_options_slot_time/.test(m)) return 'データベースの更新（supabase/migrations/0016_free_times.sql）がまだのため、この時刻では保存できません。管理者に伝えてください。';
   return m.replace(/^.*?ERROR:\s*/, '');
 }
 
-/* ---------- 時間帯（6区分） ---------- */
+/* ---------- 時間帯（6区分・すき間なし） ----------
+ * 時刻は15分刻みで自由に決める。時間帯は開始時刻から自動で決まり、
+ * 「週で調整」の表の行と、ほかの日程調整の回答を「下書き」として使い回すときに使う。
+ * 深夜（0〜6時）は、前の日の夜の続きとして扱う（日付は前の日で保存する）。 */
 export const SLOTS = [
-  { n: 1, label: '9–12時', start: '09:00', end: '12:00' },
-  { n: 2, label: '13–15時', start: '13:00', end: '15:00' },
-  { n: 3, label: '16–18時', start: '16:00', end: '18:00' },
-  { n: 4, label: '19–21時', start: '19:00', end: '21:00' },
-  { n: 5, label: '22–24時', start: '22:00', end: '24:00' },
-  { n: 6, label: '翌1–3時', start: '01:00', end: '03:00' },
+  { n: 1, label: '朝〜昼（〜12時）', short: '〜12', start: '06:00', end: '12:00' },
+  { n: 2, label: '昼（12–15時）', short: '12–15', start: '12:00', end: '15:00' },
+  { n: 3, label: '夕方（15–18時）', short: '15–18', start: '15:00', end: '18:00' },
+  { n: 4, label: '夜（18–21時）', short: '18–21', start: '18:00', end: '21:00' },
+  { n: 5, label: '夜遅め（21–24時）', short: '21–24', start: '21:00', end: '24:00' },
+  { n: 6, label: '深夜（0–6時）', short: '深夜', start: '00:00', end: '06:00' },
 ];
 export function slotOf(n: number | null | undefined) { return SLOTS.find(s => s.n === n); }
-/** 時刻が時間帯の中に収まっているか（データベースの slot_time_ok と同じ判定） */
+/** 時刻が時間帯の中に収まっているか（データベースの slot_time_ok と同じ判定）。終わりは時間帯をはみ出してよい */
 export function slotTimeOk(n: number | null, start: string | null, end: string | null) {
   const s = slotOf(n);
   if (!s || (!start && !end)) return true;
   if (!start) return false;
-  return start >= s.start && start < s.end && (!end || (end > start && end <= s.end));
+  return start >= s.start && start < s.end && (!end || end > start);
 }
-/** 予定の時刻から、当てはまる時間帯を探す（なければ null） */
-export function slotFor(start: string | null, end: string | null) {
+/** 開始時刻から時間帯を決める（時刻がなければ null） */
+export function slotFor(start: string | null, _end?: string | null) {
   if (!start) return null;
-  return SLOTS.find(s => start >= s.start && start < s.end && (!end || end <= s.end))?.n ?? null;
+  return SLOTS.find(s => start >= s.start && start < s.end)?.n ?? null;
 }
-/** 15分刻みの時刻のうち、時間帯の中にあるもの */
-export function slotTimes(n: number) {
-  const s = slotOf(n)!;
-  const out: string[] = [];
-  for (let m = mins(s.start); m <= mins(s.end === '24:00' ? '23:59' : s.end) + (s.end === '24:00' ? 1 : 0); m += 15) {
-    out.push(m >= 1440 ? '24:00' : `${p2(Math.floor(m / 60))}:${p2(m % 60)}`);
-  }
-  return out;
+/** 15分刻みの時刻（0:00〜23:45） */
+export const QUARTERS = Array.from({ length: 96 }, (_, i) => `${p2(Math.floor(i / 4))}:${p2((i % 4) * 15)}`);
+/** 画面で入れた「日付と時刻」を、保存する形（日付・時間帯）にする。0〜6時は前の日の深夜として保存 */
+export function toOptionRow(date: string, start: string, end: string) {
+  const slot = slotFor(start);
+  let d = date;
+  if (slot === 6) { const x = parse(date); x.setDate(x.getDate() - 1); d = iso(x); }
+  return { date: d, slot, start_time: start || null, end_time: start ? end || null : null };
 }
-/** 日程調整の候補の、実際の日付・時刻と表示用の文字。「翌1–3時」は次の日の1時から */
+/** 保存されている候補を、画面で入れる形（実際の日付と時刻）に戻す */
+export function fromOptionRow(o: { date: string | null; slot: number | null; start_time: string | null; end_time: string | null }) {
+  const w = optionWhen(o);
+  return { date: w.date, start: hm(o.start_time) || (slotOf(o.slot)?.start ?? ''), end: hm(o.end_time) || '' };
+}
+/** 日程調整の候補の、実際の日付・時刻と表示用の文字。深夜の時間帯は次の日の日付で表す */
 export function optionWhen(o: { date: string | null; slot: number | null; start_time: string | null; end_time: string | null }) {
   const s = slotOf(o.slot);
   const d = o.date!;
   if (!s) return { date: d, start: o.start_time, end: o.end_time, label: `${fmt(d)} ${hm(o.start_time) || '時間未定'}` };
   let real = d;
   if (s.n === 6) { const x = parse(d); x.setDate(x.getDate() + 1); real = iso(x); }
-  const fine = o.start_time ? `（${hm(o.start_time)}${o.end_time ? '–' + hm(o.end_time) : '〜'}）` : '';
+  const time = o.start_time ? `${hm(o.start_time)}${o.end_time ? '–' + hm(o.end_time) : '〜'}` : s.label;
   return {
     date: real,
     start: o.start_time || s.start,
     end: o.start_time ? o.end_time : (s.end === '24:00' ? '23:59' : s.end),
-    label: `${fmt(d)} ${s.label}${fine}`,
+    label: `${fmt(real)} ${time}`,
   };
 }
 
