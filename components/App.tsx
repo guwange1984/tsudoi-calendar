@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { supabase } from '@/lib/supabase/client';
-import { keyKind, projectHost } from '@/lib/supabase/env';
+import { SUPABASE_KEY, SUPABASE_URL, keyKind, projectHost } from '@/lib/supabase/env';
 import { loadData, migrationHint, signInWithDiscord } from '@/lib/load';
 import type { Circle, Data } from '@/lib/types';
 import {
@@ -23,6 +23,18 @@ function load<T>(k: string, d: T): T { try { const v = localStorage.getItem(k); 
 function store(k: string, v: unknown) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 保存できなくても動く */ } }
 
 export default function App() {
+  if (!SUPABASE_URL || !SUPABASE_KEY) {
+    return (
+      <div className="login"><div className="login-inner wrap"><section className="panel">
+        <h2>接続先の設定がありません</h2>
+        <p className="muted" style={{ margin: 0 }}>このURLの環境に、Supabaseにつなぐための設定（NEXT_PUBLIC_SUPABASE_URL・NEXT_PUBLIC_SUPABASE_ANON_KEY）が入っていません。管理者は Vercel の Settings → Environments で、この環境（本番なら Production、お試し用なら Preview）に設定してから、もう一度デプロイしてください。</p>
+      </section></div></div>
+    );
+  }
+  return <AppMain />;
+}
+
+function AppMain() {
   const [userId, setUserId] = useState<string | null | undefined>(undefined);
   const [data, setData] = useState<Data | null>(null);
   const [loadErr, setLoadErr] = useState('');

@@ -5,6 +5,8 @@ import { NextResponse, type NextRequest } from 'next/server';
 // ログイン状態（Cookie）を毎回新しくする
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });
+  // 接続先の設定がない環境（お試し用の設定漏れなど）では、ここで止めずに画面側で知らせる
+  if (!SUPABASE_URL || !SUPABASE_KEY) return response;
   const sb = createServerClient(SUPABASE_URL, SUPABASE_KEY, {
     cookies: {
       getAll() { return request.cookies.getAll(); },
@@ -15,7 +17,7 @@ export async function middleware(request: NextRequest) {
       },
     },
   });
-  await sb.auth.getUser();
+  try { await sb.auth.getUser(); } catch { /* つながらなくても画面は出す */ }
   return response;
 }
 
