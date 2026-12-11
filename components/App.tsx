@@ -100,8 +100,16 @@ function AppMain() {
     const q = new URLSearchParams(window.location.search);
     const themeId = q.get('theme');
     const cardId = q.get('card');
-    if (!themeId && !cardId) return;
+    const eventId = q.get('event');
+    const pollId = q.get('poll');
+    if (!themeId && !cardId && !eventId && !pollId) return;
     window.history.replaceState(null, '', window.location.pathname);
+    if (eventId || pollId) {
+      const ecid = eventId ? data.events.find(e => e.id === eventId)?.circle_id : data.polls.find(p => p.id === pollId)?.circle_id;
+      if (ecid) setUi(u => ({ ...u, circleId: ecid }));
+      setModal(eventId ? <EventModal id={eventId} /> : <PollCard id={pollId!} showCircle inModal />);
+      return;
+    }
     const cid = themeId ? data.themes.find(t => t.id === themeId)?.circle_id : data.cards.find(c => c.id === cardId)?.circle_id;
     if (cid) setUi(u => ({ ...u, view: 'circle', circleId: cid, tab: 'card' }));
     setModal(themeId ? <ThemeModal id={themeId} /> : <CardModal id={cardId!} />);
