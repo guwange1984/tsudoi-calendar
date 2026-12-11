@@ -7,39 +7,57 @@ export const DEFAULT_PREFS: ReminderPrefs = {
   push_enabled: false, week_before: false, three_days: false, day_before: true, day_of: true, hour_before: false, poll_deadline: true,
 };
 
+/**
+ * Supabase は1回の読み込みで最大1000件しか返さないので、1000件ずつ区切って最後まで読む。
+ * 区切りがずれないよう、呼ぶ側で必ず並び順（order）を付けておく。
+ */
+const PAGE = 1000;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function all(make: () => any): Promise<{ data: any[]; error: { message: string } | null }> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const out: any[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await make().range(from, from + PAGE - 1);
+    if (error) return { data: [], error };
+    const rows = data || [];
+    out.push(...rows);
+    if (rows.length < PAGE) return { data: out, error: null };
+  }
+}
+
 /** ログイン中の人が見られるデータをまとめて読み込む（アクセス制御はデータベース側で行う） */
 export async function loadData(meId: string): Promise<Data> {
   const sb = supabase();
   const since = off(-120);
   const [profiles, circles, members, events, responses, polls, options, votes, personal, groups, groupMembers, pollAud, eventAud, auds, avail, shares, answers, status, aslots, prefs] = await Promise.all([
-    sb.from('profiles').select('id,display_name,avatar_url'),
-    sb.from('circles').select('*').order('created_at'),
-    sb.from('circle_members').select('circle_id,user_id,role'),
-    sb.from('events').select('*').gte('date', since).order('date'),
-    sb.from('event_responses').select('event_id,user_id,status,updated_at'),
-    sb.from('polls').select('*').order('created_at', { ascending: false }),
-    sb.from('poll_options').select('*'),
-    sb.from('poll_votes').select('poll_id,option_id,user_id,value'),
-    sb.from('personal_events').select('*').gte('date', since).order('date'),
-    sb.from('circle_groups').select('id,circle_id,owner_id,name,is_public').order('created_at'),
-    sb.from('circle_group_members').select('group_id,user_id'),
-    sb.from('poll_audience').select('id,poll_id,user_id,group_id'),
-    sb.from('event_audience').select('id,event_id,user_id,group_id'),
-    sb.rpc('my_audiences'),
-    sb.from('availability').select('id,user_id,date,slot,value,private').gte('date', since),
-    sb.from('availability_share').select('id,availability_id,poll_id,user_id,group_id'),
-    sb.from('poll_answers').select('poll_id,user_id'),
-    sb.rpc('my_poll_status'),
-    sb.from('poll_answer_slots').select('poll_id,user_id,date,slot,value'),
+    all(() => sb.from('profiles').select('id,display_name,avatar_url').order('id')),
+    all(() => sb.from('circles').select('*').order('created_at').order('id')),
+    all(() => sb.from('circle_members').select('circle_id,user_id,role').order('circle_id').order('user_id')),
+    all(() => sb.from('events').select('*').gte('date', since).order('date').order('id')),
+    all(() => sb.from('event_responses').select('event_id,user_id,status,updated_at').order('event_id').order('user_id')),
+    all(() => sb.from('polls').select('*').order('created_at', { ascending: false }).order('id')),
+    all(() => sb.from('poll_options').select('*').order('id')),
+    all(() => sb.from('poll_votes').select('poll_id,option_id,user_id,value').order('option_id').order('user_id')),
+    all(() => sb.from('personal_events').select('*').gte('date', since).order('date').order('id')),
+    all(() => sb.from('circle_groups').select('id,circle_id,owner_id,name,is_public').order('created_at').order('id')),
+    all(() => sb.from('circle_group_members').select('group_id,user_id').order('group_id').order('user_id')),
+    all(() => sb.from('poll_audience').select('id,poll_id,user_id,group_id').order('id')),
+    all(() => sb.from('event_audience').select('id,event_id,user_id,group_id').order('id')),
+    all(() => sb.rpc('my_audiences').order('kind').order('target_id').order('user_id')),
+    all(() => sb.from('availability').select('id,user_id,date,slot,value,private').gte('date', since).order('id')),
+    all(() => sb.from('availability_share').select('id,availability_id,poll_id,user_id,group_id').order('id')),
+    all(() => sb.from('poll_answers').select('poll_id,user_id').order('poll_id').order('user_id')),
+    all(() => sb.rpc('my_poll_status').order('poll_id').order('user_id')),
+    all(() => sb.from('poll_answer_slots').select('poll_id,user_id,date,slot,value').order('poll_id').order('user_id').order('date').order('slot')),
     sb.from('reminder_prefs').select('*').eq('user_id', meId).maybeSingle(),
   ]);
   // 推しカード（0012 をまだ実行していなくても、ほかの画面は動くようにする）
   const [cards, marks, themes, entries, tvotes] = await Promise.all([
-    sb.from('movie_cards').select('*').order('created_at', { ascending: false }),
-    sb.from('movie_card_marks').select('card_id,user_id,kind'),
-    sb.from('card_themes').select('*').order('created_at', { ascending: false }),
-    sb.from('theme_entries').select('theme_id,card_id,added_by,created_at').order('created_at'),
-    sb.from('theme_votes').select('theme_id,card_id,user_id'),
+    all(() => sb.from('movie_cards').select('*').order('created_at', { ascending: false }).order('id')),
+    all(() => sb.from('movie_card_marks').select('card_id,user_id,kind').order('card_id').order('user_id').order('kind')),
+    all(() => sb.from('card_themes').select('*').order('created_at', { ascending: false }).order('id')),
+    all(() => sb.from('theme_entries').select('theme_id,card_id,added_by,created_at').order('created_at').order('theme_id').order('card_id')),
+    all(() => sb.from('theme_votes').select('theme_id,card_id,user_id').order('theme_id').order('card_id')),
   ]);
   const err = [profiles, circles, members, events, responses, polls, options, votes, personal, groups, groupMembers, pollAud, eventAud, auds, avail, shares, answers, status, aslots, prefs].find(r => r.error);
   if (err?.error) throw err.error;
