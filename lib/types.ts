@@ -146,6 +146,8 @@ export type Data = {
   pollStatus: PollStatus[];
   answerSlots: AnswerSlot[];
   prefs: ReminderPrefs;
+  /** 見たチュートリアル（0017 より前は null。そのときは端末に記録する） */
+  tips: string[] | null;
   cards: MovieCard[];
   cardMarks: CardMark[];
   themes: CardTheme[];

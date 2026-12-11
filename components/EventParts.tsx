@@ -216,7 +216,10 @@ export function EventModal({ id }: { id: string }) {
 }
 
 export function EventForm({ circleId, edit, date, card }: { circleId: string; edit?: EventRow; date?: string; card?: MovieCard }) {
-  const { data, reload, toast, close, jump } = useApp();
+  const { data, reload, toast, close, jump, tour } = useApp();
+  useEffect(() => {
+    if (!edit) tour('event', [{ sel: '#f-title', text: 'タイトルと日にちだけで作れます。時間や場所、くわしい設定は空欄のままでもOKです。' }]);
+  }, [tour]); // eslint-disable-line react-hooks/exhaustive-deps
   const c = data.circles.find(x => x.id === circleId)!;
   const [f, setF] = useState({
     type: edit?.type || 'event',

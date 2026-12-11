@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import type { Audience, Poll, PollOption } from '@/lib/types';
 import {
@@ -15,7 +15,7 @@ type Val = 'o' | 't' | 'x';
 
 /** 日程調整の候補の行（時間帯つきの候補は「空き予定」で答える） */
 export function DateRows({ p, onBusy }: { p: Poll; onBusy?: (b: boolean) => void }) {
-  const { data, reload, toast, open } = useApp();
+  const { data, reload, toast, open, tour } = useApp();
   const [busy, setBusy] = useState(false);
   const opts = optionsOf(data, p.id);
   const people = audienceUsers(data, 'poll', p);
@@ -48,6 +48,10 @@ export function DateRows({ p, onBusy }: { p: Poll; onBusy?: (b: boolean) => void
     if (error) toast(errMsg(error));
     await reload();
   }
+  const anyAnswer = data.answerSlots.some(a => a.poll_id === p.id);
+  useEffect(() => {
+    if (mgr && !closed && anyAnswer) tour('decide', [{ sel: '.drow .dec', text: '回答が集まってきました。決まったら「この日に決定」。もう一度押すと決まり、カレンダーに予定が入ります。' }]);
+  }, [tour, anyAnswer]); // eslint-disable-line react-hooks/exhaustive-deps
   async function decide(o: PollOption) {
     if (busy) return;
     setBusy(true);

@@ -1,4 +1,5 @@
 'use client';
+import type { TourStep } from './Tour';
 import { createContext, useContext, type ReactNode } from 'react';
 import type { Data, Profile } from '@/lib/types';
 
@@ -13,6 +14,10 @@ export type Ctx = {
   close: () => void;
   /** 閉じる前に確かめたいとき（送っていない回答など）。false を返すと閉じない。null で解除 */
   setCloseGuard: (fn: (() => boolean) | null) => void;
+  /** まだ見ていなければ、使い方の案内を出す */
+  tour: (id: string, steps: TourStep[]) => void;
+  /** 案内をもう一度見られるようにする */
+  resetTips: () => Promise<void>;
   go: (view: View, circleId?: string, tab?: Tab) => void;
   jump: (date: string) => void;
   signOut: () => Promise<void>;

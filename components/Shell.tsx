@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Data } from '@/lib/types';
 import { answerState, answered, busyOf, circleVar, clashes, errMsg, fmt, fmtDT, myCircles, myStatus, off, optionsOf, rsvpClosed, rsvpPending, tm, votingClosed, waitlist } from '@/lib/util';
 import { supabase } from '@/lib/supabase/client';
@@ -28,7 +28,7 @@ const firstName = (n?: string) => (n || '').split(/[\s　]/)[0] || n || '';
 /* ---------- 下のタブバー（PCでは上に並ぶ） ---------- */
 export function TabBar({ view, onGo, onCreate, count }: { view: View; onGo: (v: View) => void; onCreate: () => void; count: number }) {
   const item = (v: View, icon: string, label: string, badge?: number) => (
-    <button type="button" className={`tb ${view === v ? 'on' : ''}`} onClick={() => onGo(v)} aria-current={view === v ? 'page' : undefined}>
+    <button type="button" data-v={v} className={`tb ${view === v ? 'on' : ''}`} onClick={() => onGo(v)} aria-current={view === v ? 'page' : undefined}>
       <span className="ic" aria-hidden>{icon}</span><span className="lb">{label}</span>
       {!!badge && <span className="bd" aria-label={`${badge}件`}>{badge}</span>}
     </button>
@@ -79,9 +79,16 @@ export function CreateSheet({ circleId }: { circleId?: string }) {
 
 /* ---------- ホーム ---------- */
 export function HomeView({ onGo }: { onGo: (v: View) => void }) {
-  const { data, open } = useApp();
+  const { data, open, tour } = useApp();
   const me = data.profiles[data.meId];
   const p = pendingItems(data);
+  useEffect(() => {
+    tour('home', [
+      { sel: p.total ? '.todo-band' : '.tb[data-v="answer"]', text: '回答待ちはここ。答えていない予定や「みんなの都合を聞く」があると、ここに出ます。' },
+      { sel: '.tb.make', text: '予定を作るのはここ。日時が決まっていれば「予定を作る」、まだなら「みんなの都合を聞く」を選びます。' },
+      { sel: '.qbtn', text: '困ったら右上の「？」へ。使い方ガイドや、この案内をもう一度見ることができます。' },
+    ]);
+  }, [tour]); // eslint-disable-line react-hooks/exhaustive-deps
   const mine = new Set(myCircles(data).map(c => c.id));
   const t = off(0), horizon = off(30);
   const seen = new Set<string>();
@@ -213,7 +220,8 @@ function PollAnswerRow({ id }: { id: string }) {
 
 /** 予定の出欠をその場で答える */
 function RsvpRow({ id }: { id: string }) {
-  const { data, reload, toast, open } = useApp();
+  const { data, reload, toast, open, tour } = useApp();
+  const askNotify = () => notifyTour(data.prefs.push_enabled, tour, open);
   const [busy, setBusy] = useState(false);
   const e = data.events.find(x => x.id === id)!;
   const c = data.circles.find(x => x.id === e.circle_id)!;
@@ -224,6 +232,7 @@ function RsvpRow({ id }: { id: string }) {
     const { data: res, error } = await supabase().rpc('set_rsvp', { p_event: e.id, p_status: v });
     setBusy(false);
     if (error) return toast(errMsg(error));
+    askNotify();
     toast(res === 'wait' ? '満員のため、キャンセル待ちで登録しました' : v === 'yes' ? '「参加」で答えました' : v === 'maybe' ? '「未定」で答えました' : '「不参加」で答えました');
     await reload();
   }
@@ -239,6 +248,29 @@ function RsvpRow({ id }: { id: string }) {
         <button className="ab ab-t" disabled={busy || rsvpClosed(e)} onClick={() => rsvp('maybe')}><span className="mk">△</span>未定</button>
         <button className="ab ab-x" disabled={busy || rsvpClosed(e)} onClick={() => rsvp('no')}><span className="mk">×</span>不参加</button>
       </div>
+    </div>
+  );
+}
+
+/** 初めて答えたあとに、通知を使うか聞く（使っていない人だけ） */
+export function notifyTour(pushOn: boolean, tour: (id: string, s: { sel?: string; text: string; action?: { label: string; run: () => void } }[]) => void, open: (n: React.ReactNode) => void) {
+  if (pushOn) return;
+  tour('notify', [{ text: '🔔 予定や締め切りの前に、スマホやPCに通知しますか？（あとから右上の「…」→「通知の設定」でも変えられます）', action: { label: '通知を設定する', run: () => open(<NotifySettings />) } }]);
+}
+
+/** 右上の「？」：使い方ガイドと、案内をもう一度見る */
+export function HelpMenu({ onReplay }: { onReplay: () => void }) {
+  const { resetTips, close, toast } = useApp();
+  return (
+    <div className="sheet">
+      <div className="mh"><h2>使い方</h2></div>
+      <button type="button" className="sheet-opt" onClick={() => { window.location.href = '/help'; }}>
+        <span className="ic" aria-hidden>📖</span><span><b>使い方ガイドを見る</b><small>画面ごとの説明をまとめて読めます</small></span><span className="chev" aria-hidden>›</span>
+      </button>
+      <button type="button" className="sheet-opt" onClick={async () => { await resetTips(); close(); onReplay(); toast('案内をもう一度出します'); }}>
+        <span className="ic" aria-hidden>🔁</span><span><b>チュートリアルをもう一度見る</b><small>ホームから順に、短い案内が出ます</small></span><span className="chev" aria-hidden>›</span>
+      </button>
+      <p className="muted" style={{ margin: 0, fontSize: 13 }}>困ったときは、サークルの管理者に相談してください。</p>
     </div>
   );
 }

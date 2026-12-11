@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import type { Audience, Poll } from '@/lib/types';
 import {
@@ -162,7 +162,15 @@ export function PollCard({ id, showCircle, inModal }: { id: string; showCircle?:
 const candSort = (a: Cand, b: Cand) => (a.date + a.start).localeCompare(b.date + b.start);
 
 export function PollForm({ circleId, onCreated, initialKind = 'date' }: { circleId: string; onCreated?: () => void; initialKind?: 'date' | 'choice' }) {
-  const { data, reload, toast, close } = useApp();
+  const { data, reload, toast, close, tour } = useApp();
+  useEffect(() => {
+    if (initialKind !== 'date') return;
+    tour('poll', [
+      { sel: '.cand2 input[type=date]', text: '候補の日にちを選びます。「＋ 候補を追加」でいくつでも足せます。' },
+      { sel: '.cand2 select', text: '開始の時刻を選びます。終了は空欄でもかまいません。' },
+      { sel: 'form .fa .btn.primary', text: '最後にここを押すと、みんなに知らせて回答を集めます。' },
+    ]);
+  }, [tour]); // eslint-disable-line react-hooks/exhaustive-deps
   const [kind, setKind] = useState<'date' | 'choice'>(initialKind);
   const [title, setTitle] = useState('');
   const [desc, setDesc] = useState('');

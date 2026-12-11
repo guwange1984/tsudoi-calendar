@@ -7,6 +7,7 @@ import {
 } from '@/lib/util';
 import { useApp } from './ctx';
 import { AnswerMatrix, AnswerStatus } from './PollDate';
+import { notifyTour } from './Shell';
 
 type Val = 'o' | 't' | 'x';
 const BTN: { v: Val; mark: string; label: string }[] = [
@@ -19,7 +20,7 @@ const keyOf = (o: PollOption) => (o.slot ? `${o.date}|${o.slot}` : o.id);
 
 /** みんなの都合を聞く：答える画面（候補ごとに大きな○△×、最後に「回答を送る」） */
 export function AnswerScreen({ pollId, onDone }: { pollId: string; onDone?: () => void }) {
-  const { data, reload, toast, close, setCloseGuard } = useApp();
+  const { data, reload, toast, close, setCloseGuard, tour, open } = useApp();
   const p = data.polls.find(x => x.id === pollId);
   const opts = p ? optionsOf(data, p.id) : [];
   const busyList = busyOf(data);
@@ -49,6 +50,13 @@ export function AnswerScreen({ pollId, onDone }: { pollId: string; onDone?: () =
     return () => window.removeEventListener('beforeunload', onLeave);
   }, [dirty, setCloseGuard]);
   useEffect(() => () => setCloseGuard(null), [setCloseGuard]);
+  useEffect(() => {
+    if (!p || votingClosed(p)) return;
+    tour('answer', [
+      { sel: '.ans-card .ans-btns', text: '候補ごとに「○ 行ける」「△ たぶん」「× 無理」を選びます。' },
+      { sel: '.ans-send .btn', text: '選び終わったら「回答を送る」を押します。押すまでは保存されません。' },
+    ]);
+  }, [tour]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!p) return <p className="muted">この日程調整は削除されたか、見られなくなりました。</p>;
   const closed = votingClosed(p);
@@ -93,6 +101,7 @@ export function AnswerScreen({ pollId, onDone }: { pollId: string; onDone?: () =
     if (error) return toast(errMsg(error));
     await reload();
     setPicked({});
+    notifyTour(data.prefs.push_enabled, tour, open);
     toast(unanswered ? `回答を送りました（まだ答えていない候補が${unanswered}つあります）` : '回答を送りました。ありがとうございます！');
     (onDone || close)();
   }

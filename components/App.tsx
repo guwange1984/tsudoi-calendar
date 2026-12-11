@@ -18,7 +18,8 @@ import { ThemeModal, themesToVote } from './Themes';
 import { PersonalForm, PersonalModal, SyncModal } from './Personal';
 import WeekBoard from './WeekBoard';
 import { CircleMonth } from './Everyone';
-import { AnswerView, CreateSheet, HomeView, MoreView, TabBar, pendingItems } from './Shell';
+import { TourHost, type Tour, type TourStep } from './Tour';
+import { AnswerView, CreateSheet, HelpMenu, HomeView, MoreView, TabBar, pendingItems } from './Shell';
 
 function load<T>(k: string, d: T): T { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }
 function store(k: string, v: unknown) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 保存できなくても動く */ } }
@@ -44,6 +45,11 @@ function AppMain() {
   const toastTimer = useRef<ReturnType<typeof setTimeout>>();
   // 閉じる前の確認（送っていない回答があるときなど）
   const guard = useRef<(() => boolean) | null>(null);
+  // チュートリアル：見たものはアカウントに記録（0017 がまだなら端末に記録）
+  const [seenTips, setSeenTips] = useState<string[] | null>(null);
+  const [activeTour, setActiveTour] = useState<Tour | null>(null);
+  const tourBusy = useRef(false);
+  const [homeKey, setHomeKey] = useState(0);
   const requestClose = useCallback(() => {
     if (guard.current && !guard.current()) return;
     guard.current = null;
@@ -101,15 +107,38 @@ function AppMain() {
     setModal(themeId ? <ThemeModal id={themeId} /> : <CardModal id={cardId!} />);
   }, [data]);
 
+  useEffect(() => {
+    if (!data || seenTips) return;
+    setSeenTips(data.tips ?? load<string[]>('tsudoi-tips', []));
+  }, [data, seenTips]);
+  const saveTips = useCallback(async (next: string[]) => {
+    setSeenTips(next);
+    store('tsudoi-tips', next);
+    if (data?.tips !== null && userId) {
+      await supabase().from('tutorial_seen').upsert({ user_id: userId, seen: next, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+    }
+  }, [data?.tips, userId]);
+  const endTour = useCallback((id: string) => {
+    setActiveTour(null);
+    tourBusy.current = false;
+    saveTips([...new Set([...(seenTips || []), id])]);
+  }, [seenTips, saveTips]);
+
   const ctx: Ctx | null = useMemo(() => data && ({
     data, reload, toast,
     open: (n: ReactNode) => { guard.current = null; setModal(n); },
     close: () => { guard.current = null; setModal(null); },
     setCloseGuard: (fn: (() => boolean) | null) => { guard.current = fn; },
+    tour: (id: string, steps: TourStep[]) => {
+      if (!seenTips || seenTips.includes(id) || tourBusy.current) return;
+      tourBusy.current = true;
+      setTimeout(() => setActiveTour({ id, steps }), 350);
+    },
+    resetTips: async () => { await saveTips([]); },
     go: (view: View, circleId?: string, tab?: Tab) => setUi(u => ({ ...u, view, circleId: circleId ?? u.circleId, tab: tab ?? (circleId ? 'cal' : u.tab) })),
     jump: (date: string) => { const d = parse(date); setUi(u => ({ ...u, y: d.getFullYear(), m: d.getMonth() })); },
     signOut: async () => { await supabase().auth.signOut(); setUserId(null); },
-  }), [data, reload, toast]);
+  }), [data, reload, toast, seenTips, saveTips]);
 
   if (userId === undefined) return <div className="loading">読み込み中…</div>;
   if (userId === null) return <Login next={typeof window !== 'undefined' ? window.location.pathname + window.location.search : '/'} />;
@@ -156,7 +185,7 @@ function AppMain() {
       <header className="top"><div className="wrap">
         <div className="brand">つどいカレンダー</div>
         <div className="hd-right">
-          <a className="qbtn" href="/help" aria-label="使い方">？</a>
+          <button type="button" className="qbtn" onClick={() => setModal(<HelpMenu onReplay={() => { setUi(u => ({ ...u, view: 'home' })); setHomeKey(k => k + 1); }} />)} aria-label="使い方">？</button>
           <button type="button" className={`morebtn ${view === 'more' || view === 'settings' ? 'on' : ''}`} onClick={() => goView('more')} aria-label="その他（通知・設定・ログアウト）">⋯</button>
         </div>
       </div></header>
@@ -167,7 +196,7 @@ function AppMain() {
             まだサークルに入っていません。招待リンクを押すか、「その他」→「サークルを追加」から参加・作成してください。
           </div>
         )}
-        {view === 'home' ? <HomeView onGo={goView} />
+        {view === 'home' ? <HomeView key={homeKey} onGo={goView} />
           : view === 'my' ? <MyView ui={ui} setUi={setUi} move={move} />
           : view === 'week' ? <WeekBoard />
           : view === 'answer' ? <AnswerView circleId={ui.answerCircle || undefined} onClear={() => setUi(u => ({ ...u, answerCircle: '' }))} />
@@ -185,6 +214,7 @@ function AppMain() {
         </div>
       )}
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
+      {activeTour && <TourHost tour={activeTour} onEnd={endTour} />}
     </AppCtx.Provider>
   );
 }
