@@ -11,6 +11,8 @@ export type Ctx = {
   toast: (msg: string) => void;
   open: (node: ReactNode) => void;
   close: () => void;
+  /** 閉じる前に確かめたいとき（送っていない回答など）。false を返すと閉じない。null で解除 */
+  setCloseGuard: (fn: (() => boolean) | null) => void;
   go: (view: View, circleId?: string, tab?: Tab) => void;
   jump: (date: string) => void;
   signOut: () => Promise<void>;

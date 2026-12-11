@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import type { PollOption } from '@/lib/types';
 import {
@@ -19,7 +19,7 @@ const keyOf = (o: PollOption) => (o.slot ? `${o.date}|${o.slot}` : o.id);
 
 /** みんなの都合を聞く：答える画面（候補ごとに大きな○△×、最後に「回答を送る」） */
 export function AnswerScreen({ pollId, onDone }: { pollId: string; onDone?: () => void }) {
-  const { data, reload, toast, close } = useApp();
+  const { data, reload, toast, close, setCloseGuard } = useApp();
   const p = data.polls.find(x => x.id === pollId);
   const opts = p ? optionsOf(data, p.id) : [];
   const busyList = busyOf(data);
@@ -37,6 +37,18 @@ export function AnswerScreen({ pollId, onDone }: { pollId: string; onDone?: () =
   const [picked, setPicked] = useState<Record<string, Val | null>>({});
   const [sending, setSending] = useState(false);
   const [showOthers, setShowOthers] = useState(false);
+  const [ask, setAsk] = useState(false);
+  const dirty = Object.keys(picked).filter(k => (picked[k] ?? undefined) !== saved[k]).length;
+
+  // 送っていない回答があるときは、閉じる前に確かめる（×・画面の外・Escキー・ページを閉じる）
+  useEffect(() => {
+    if (!dirty) { setCloseGuard(null); return; }
+    setCloseGuard(() => { setAsk(true); return false; });
+    const onLeave = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', onLeave);
+    return () => window.removeEventListener('beforeunload', onLeave);
+  }, [dirty, setCloseGuard]);
+  useEffect(() => () => setCloseGuard(null), [setCloseGuard]);
 
   if (!p) return <p className="muted">この日程調整は削除されたか、見られなくなりました。</p>;
   const closed = votingClosed(p);
@@ -132,6 +144,17 @@ export function AnswerScreen({ pollId, onDone }: { pollId: string; onDone?: () =
         {showOthers && <div className="ans-others-in"><AnswerMatrix p={p} /><AnswerStatus p={p} /></div>}
       </details>
 
+      {ask && dirty > 0 && (
+        <div className="ans-ask" role="alertdialog" aria-labelledby="ans-ask-t">
+          <b id="ans-ask-t">⚠ まだ回答を送っていません</b>
+          <span>選んだ○△×（{dirty}つ）は、「回答を送る」を押すまで保存されません。</span>
+          <div className="ans-ask-btns">
+            <button className="btn primary" disabled={sending} onClick={send}>回答を送る</button>
+            <button className="btn" onClick={() => setAsk(false)}>選び直す</button>
+            <button className="btn ghost danger" onClick={() => { setCloseGuard(null); close(); }}>送らずに閉じる</button>
+          </div>
+        </div>
+      )}
       {!closed && (
         <div className="ans-send">
           {unanswered > 0 && <small className="muted">まだ答えていない候補：{unanswered}つ（あとで答えてもかまいません）</small>}

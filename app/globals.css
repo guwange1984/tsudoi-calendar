@@ -808,3 +808,8 @@ button.ans-row{cursor:pointer}
 .ans-row.rsvp{grid-template-columns:1fr}
 .rsvp-btns{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .rsvp-btns .ab{min-height:44px;font-size:14px}
+.ans-ask{position:sticky;bottom:84px;z-index:2;display:grid;gap:8px;background:var(--surface);border:2px solid var(--maybe);border-radius:14px;padding:14px;box-shadow:var(--shadow)}
+.ans-ask b{color:var(--maybe);font-size:16px}
+.ans-ask span{font-size:14px}
+.ans-ask-btns{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+@media (max-width:420px){.ans-ask-btns{grid-template-columns:1fr}}

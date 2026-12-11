@@ -42,6 +42,13 @@ function AppMain() {
   const [modal, setModal] = useState<ReactNode>(null);
   const [toastMsg, setToastMsg] = useState('');
   const toastTimer = useRef<ReturnType<typeof setTimeout>>();
+  // 閉じる前の確認（送っていない回答があるときなど）
+  const guard = useRef<(() => boolean) | null>(null);
+  const requestClose = useCallback(() => {
+    if (guard.current && !guard.current()) return;
+    guard.current = null;
+    setModal(null);
+  }, []);
   const now = new Date();
   const [ui, setUi] = useState({ answerCircle: '', view: 'home' as View, circleId: '', tab: 'cal' as Tab, y: now.getFullYear(), m: now.getMonth(), showMaybe: true, showPoll: true });
 
@@ -68,7 +75,7 @@ function AppMain() {
   }, [reload]);
   useEffect(() => { store('tsudoi-ui', { view: ui.view, circleId: ui.circleId }); }, [ui.view, ui.circleId]);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setModal(null); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') requestClose(); };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, []);
@@ -96,8 +103,9 @@ function AppMain() {
 
   const ctx: Ctx | null = useMemo(() => data && ({
     data, reload, toast,
-    open: (n: ReactNode) => setModal(n),
-    close: () => setModal(null),
+    open: (n: ReactNode) => { guard.current = null; setModal(n); },
+    close: () => { guard.current = null; setModal(null); },
+    setCloseGuard: (fn: (() => boolean) | null) => { guard.current = fn; },
     go: (view: View, circleId?: string, tab?: Tab) => setUi(u => ({ ...u, view, circleId: circleId ?? u.circleId, tab: tab ?? (circleId ? 'cal' : u.tab) })),
     jump: (date: string) => { const d = parse(date); setUi(u => ({ ...u, y: d.getFullYear(), m: d.getMonth() })); },
     signOut: async () => { await supabase().auth.signOut(); setUserId(null); },
@@ -169,9 +177,9 @@ function AppMain() {
       </main>
       <footer><div className="wrap"><span>つどいカレンダー</span><span>困ったときはサークルの管理者に相談してください</span></div></footer>
       {modal && (
-        <div className="backdrop" onClick={e => { if (e.target === e.currentTarget) setModal(null); }}>
+        <div className="backdrop" onClick={e => { if (e.target === e.currentTarget) requestClose(); }}>
           <div className="modal" role="dialog" aria-modal="true">
-            <button className="mclose" onClick={() => setModal(null)} aria-label="閉じる">×</button>
+            <button className="mclose" onClick={requestClose} aria-label="閉じる">×</button>
             {modal}
           </div>
         </div>
