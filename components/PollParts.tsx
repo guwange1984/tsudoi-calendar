@@ -4,14 +4,15 @@ import { supabase } from '@/lib/supabase/client';
 import type { Audience, Poll } from '@/lib/types';
 import {
   AUDIENCE_ALL, answerState, answered, myAvail, myStatus, audienceText, audienceUsers, canManage, circleVar, errMsg, firstName,
-  fmtDT, left, nameOf, off, optionWhen, optionsOf, pollPast, toOptionRow, votingClosed,
+  fmtDT, left, nameOf, optionWhen, optionsOf, pollPast, toOptionRow, votingClosed,
 } from '@/lib/util';
 import { ArmButton, useApp } from './ctx';
 import { TimeSelect } from './Calendar';
 import { EventModal } from './EventParts';
 import { AudiencePicker, LimitedBadge, audienceError, saveAudience } from './Audience';
-import { AnswerMatrix, AnswerStatus, CandidatesForm, DateRows, PollAudienceForm } from './PollDate';
-import { CandidateRow, candError, type Cand } from './Candidates';
+import { CandidatesForm, PollAudienceForm } from './PollDate';
+import { PollResults } from './Results';
+import { CandPicker, candError, type Cand } from './Candidates';
 import { PollDesc, PollInfoForm } from './PollInfo';
 import { AnswerScreen } from './Answer';
 
@@ -24,7 +25,7 @@ function Deadline({ p }: { p: Poll }) {
 }
 
 export function PollCard({ id, showCircle, inModal }: { id: string; showCircle?: boolean; inModal?: boolean }) {
-  const { data, reload, toast, open, close } = useApp();
+  const { data, reload, toast, open, close, go } = useApp();
   const p = data.polls.find(x => x.id === id);
   const [busy, setBusy] = useState(false);
   if (!p) return <p className="muted">この日程調整・投票は削除されたか、見られなくなりました。</p>;
@@ -104,10 +105,8 @@ export function PollCard({ id, showCircle, inModal }: { id: string; showCircle?:
             <small className="muted">候補ごとに「行ける・たぶん・無理」を選んで送ります</small>
           </div>
         )}
-        <DateRows p={p} />
-        <AnswerMatrix p={p} />
-        <AnswerStatus p={p} />
-        <p className="muted" style={{ margin: 0, fontSize: 12 }}>○△×の数字や表の日付を押すと、その枠の回答が名前つきで開きます。</p>
+        <PollResults p={p} onOverlay={() => { close(); go('week'); }} />
+        <p className="muted" style={{ margin: 0, fontSize: 12 }}>表の日付を押すと、その候補の回答が名前つきで開きます。空欄はまだ答えていない人です。</p>
         <div className="pfoot">
           <span className="muted">作成：{nameOf(data, p.created_by)}{mgr && '。「この日に決定」で予定が作られ、この日程調整で○と答えた人は「参加」、△の人は「未定」として入ります。見せる相手もそのまま引き継ぎます。'}</span>
           {mgr && (
@@ -166,17 +165,15 @@ export function PollForm({ circleId, onCreated, initialKind = 'date' }: { circle
   useEffect(() => {
     if (initialKind !== 'date') return;
     tour('poll', [
-      { sel: '.cand2 input[type=date]', text: '候補の日にちを選びます。「＋ 候補を追加」でいくつでも足せます。' },
-      { sel: '.cand2 select', text: '開始の時刻を選びます。終了は空欄でもかまいません。' },
+      { sel: '.cpick-cal', text: '候補の日にちをタップします。いくつでも選べて、もう一度タップすると外れます。' },
+      { sel: '.cpick-cal', text: '選んだ日の下で「昼・午後・夜」を選びます。ほかの時刻は「＋ 時刻を指定」から。' },
       { sel: 'form .fa .btn.primary', text: '最後にここを押すと、みんなに知らせて回答を集めます。' },
     ]);
   }, [tour]); // eslint-disable-line react-hooks/exhaustive-deps
   const [kind, setKind] = useState<'date' | 'choice'>(initialKind);
   const [title, setTitle] = useState('');
   const [desc, setDesc] = useState('');
-  const [cands, setCands] = useState<Cand[]>([
-    { date: off(7), start: '19:00', end: '21:00' }, { date: off(8), start: '19:00', end: '21:00' }, { date: off(14), start: '13:00', end: '15:00' },
-  ]);
+  const [cands, setCands] = useState<Cand[]>([]);
   const [labels, setLabels] = useState(['', '', '']);
   const [multi, setMulti] = useState(false);
   const [dlDate, setDlDate] = useState('');
@@ -224,22 +221,16 @@ export function PollForm({ circleId, onCreated, initialKind = 'date' }: { circle
 
   return (
     <form onSubmit={submit}>
-      <div className="mh"><h2>日程調整・投票を作る</h2></div>
+      <div className="mh"><h2>{kind === 'date' ? 'みんなの都合を聞く' : '投票（アンケート）を作る'}</h2></div>
       <div className="seg" role="radiogroup" aria-label="種類">
-        <label><input type="radio" name="pk" checked={kind === 'date'} onChange={() => setKind('date')} /><span>日程調整</span></label>
+        <label><input type="radio" name="pk" checked={kind === 'date'} onChange={() => setKind('date')} /><span>都合を聞く</span></label>
         <label><input type="radio" name="pk" checked={kind === 'choice'} onChange={() => setKind('choice')} /><span>投票</span></label>
       </div>
       <label>タイトル<input type="text" id="pl-title" required maxLength={40} autoFocus value={title} onChange={e => setTitle(e.target.value)} placeholder={kind === 'date' ? '例：新年会の日程調整' : '例：今夜の夕飯は？'} /></label>
       <label>説明（任意）<textarea id="pl-desc" maxLength={1000} rows={4} value={desc} onChange={e => setDesc(e.target.value)} placeholder="場所の予定など" /></label>
       {kind === 'date' ? (
-        <div className="sec"><h3>候補（○△×で答えてもらいます）</h3>
-          <p className="muted" style={{ margin: 0, fontSize: 12 }}>日付と開始時刻（15分きざみ）を選びます。終了時刻は空欄でもかまいません。夜中の0時〜6時は、前の日の夜の続きとして扱います。</p>
-          <div style={{ display: 'grid', gap: 8 }}>
-            {cands.map((c, i) => (
-              <CandidateRow key={i} c={c} onChange={n => setCands(cs => cs.map((x, j) => (j === i ? n : x)))} onRemove={() => setCands(cs => cs.filter((_, j) => j !== i))} />
-            ))}
-          </div>
-          <button type="button" className="btn sm" style={{ justifySelf: 'start' }} onClick={() => setCands(cs => [...cs, { date: '', start: cs[cs.length - 1]?.start || '19:00', end: cs[cs.length - 1]?.end || '' }])}>＋ 候補を追加</button>
+        <div className="sec"><h3>📅 いつがいい？（候補を選んでね）</h3>
+          <CandPicker cands={cands} setCands={setCands} />
         </div>
       ) : (
         <div className="sec"><h3>選択肢</h3>
@@ -256,8 +247,8 @@ export function PollForm({ circleId, onCreated, initialKind = 'date' }: { circle
           <label className="check"><input type="checkbox" checked={multi} onChange={e => setMulti(e.target.checked)} />いくつでも選べるようにする</label>
         </div>
       )}
-      <AudiencePicker data={data} circleId={circleId} value={aud} onChange={setAud} what={kind === 'date' ? '日程調整' : '投票'} />
-      <div className="sec"><h3>回答の締め切り（任意）</h3>
+      <AudiencePicker data={data} circleId={circleId} value={aud} onChange={setAud} what={kind === 'date' ? '日程調整' : '投票'} title="👥 だれに聞く？" />
+      <div className="sec"><h3>⏰ 回答の締め切り（任意）</h3>
         <div className="g2">
           <label>日付<input type="date" id="pl-dl-date" value={dlDate} onChange={e => setDlDate(e.target.value)} /></label>
           <TimeSelect id="pl-dl-time" label="時刻" value={dlTime} onChange={setDlTime} empty="その日の終わり" />
@@ -267,7 +258,7 @@ export function PollForm({ circleId, onCreated, initialKind = 'date' }: { circle
       <div className="err">{err}</div>
       <div className="fa">
         <button type="button" className="btn ghost" onClick={close}>キャンセル</button>
-        <button className="btn primary" disabled={saving}>作成する</button>
+        <button className="btn primary" disabled={saving}>{kind === 'date' ? '作って、みんなに知らせる' : '作成する'}</button>
       </div>
     </form>
   );

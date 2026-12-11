@@ -10,6 +10,7 @@ import { ArmButton, Avatar, useApp } from './ctx';
 import { TimeSelect } from './Calendar';
 import { AudiencePicker, LimitedBadge, audienceError, saveAudience } from './Audience';
 import { CardView } from './Cards';
+import { PollForm } from './PollParts';
 
 type Extra = {
   reactions: { user_id: string; emoji: string }[];
@@ -215,8 +216,10 @@ export function EventModal({ id }: { id: string }) {
   );
 }
 
+const TIME_CHIPS = [{ l: '午後 13:00〜', s: '13:00', e: '15:00' }, { l: '夜 19:00〜', s: '19:00', e: '21:00' }, { l: '夜遅め 21:00〜', s: '21:00', e: '23:00' }, { l: '時間未定', s: '', e: '' }];
+
 export function EventForm({ circleId, edit, date, card }: { circleId: string; edit?: EventRow; date?: string; card?: MovieCard }) {
-  const { data, reload, toast, close, jump, tour } = useApp();
+  const { data, reload, toast, close, jump, tour, open } = useApp();
   useEffect(() => {
     if (!edit) tour('event', [{ sel: '#f-title', text: 'タイトルと日にちだけで作れます。時間や場所、くわしい設定は空欄のままでもOKです。' }]);
   }, [tour]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -244,6 +247,8 @@ export function EventForm({ circleId, edit, date, card }: { circleId: string; ed
   const laterInSeries = edit?.series_id ? data.events.filter(x => x.series_id === edit.series_id && x.date > edit.date).length : 0;
   const cl = f.date ? clashes({ date: f.date, start: f.start || null, end: f.end || null }, busyOf(data), edit?.id) : [];
   const advOpen = !!edit && (!!edit.capacity || !!edit.rsvp_by || edit.fee_type !== 'none');
+  const sat = (() => { const x = new Date(); x.setDate(x.getDate() + ((6 - x.getDay() + 7) % 7)); return iso(x); })();
+  const dateChips: [string, string][] = [['今日', off(0)], ['明日', off(1)], ['今週末', sat]];
 
   async function submit(ev: React.FormEvent) {
     ev.preventDefault();
@@ -298,39 +303,58 @@ export function EventForm({ circleId, edit, date, card }: { circleId: string; ed
   }
 
   return (
-    <form onSubmit={submit}>
+    <form onSubmit={submit} className="evform">
       <div className="mh"><h2>{edit ? '予定を編集' : card ? '上映会を作る' : '予定を作る'}</h2><span className="muted">{c.name}のカレンダーに追加されます{card && `。推しカード「${card.title}」と結びつき、カードは「上映予定」に移ります`}</span></div>
-      <div className="seg" role="radiogroup" aria-label="種類">
-        <label><input type="radio" name="ty" checked={f.type === 'event'} onChange={() => set('type')('event')} /><span>イベント</span></label>
-        <label><input type="radio" name="ty" checked={f.type === 'vc'} onChange={() => set('type')('vc')} /><span>ボイスチャット</span></label>
-      </div>
-      <label>タイトル<input type="text" id="f-title" required maxLength={40} autoFocus value={f.title} onChange={e => set('title')(e.target.value)} placeholder="例：ボドゲ定例会" /></label>
-      <div className="g3">
-        <label>日付<input type="date" id="f-date" required value={f.date} onChange={e => set('date')(e.target.value)} /></label>
-        <TimeSelect id="f-start" label="開始" value={f.start} onChange={set('start')} />
-        <TimeSelect id="f-end" label="終了" value={f.end} onChange={set('end')} />
-      </div>
-      {cl.length > 0 && <div className="warn">⚠ {clashText(cl)}と時間が重なっています。このまま保存することもできます。</div>}
-      {!edit && (
-        <div className="g2">
-          <label>繰り返し
-            <select id="f-rep" value={f.rep} onChange={e => set('rep')(e.target.value)}>
-              <option value="">しない</option><option value="weekly">毎週</option><option value="biweekly">隔週</option><option value="monthly">毎月（同じ日）</option>
-            </select>
-          </label>
-          <label>回数
-            <select id="f-cnt" value={f.cnt} onChange={e => set('cnt')(e.target.value)} disabled={!f.rep}>
-              {[2, 3, 4, 5, 6, 8, 10, 12].map(n => <option key={n}>{n}</option>)}
-            </select>
-          </label>
+      <div className="fsec">
+        <label className="fl" htmlFor="f-title">✏️ タイトル</label>
+        <input type="text" id="f-title" required maxLength={40} autoFocus value={f.title} onChange={e => set('title')(e.target.value)} placeholder="例：ゲームの集まり" />
+        <div className="seg sm" role="radiogroup" aria-label="種類">
+          <label><input type="radio" name="ty" checked={f.type === 'event'} onChange={() => set('type')('event')} /><span>🎬 イベント</span></label>
+          <label><input type="radio" name="ty" checked={f.type === 'vc'} onChange={() => set('type')('vc')} /><span>🎧 ボイスチャット</span></label>
         </div>
-      )}
-      <label>場所・VCチャンネル<input type="text" id="f-place" maxLength={60} value={f.place} onChange={e => set('place')(e.target.value)} placeholder="例：渋谷のカフェ ／ VC：#雑談" /></label>
-      <label>詳細<textarea id="f-desc" maxLength={500} value={f.desc} onChange={e => set('desc')(e.target.value)} placeholder="持ち物、初参加の方へのひとことなど" /></label>
-      <AudiencePicker data={data} circleId={circleId} value={aud} onChange={setAud} what="予定" />
-      <details className="adv" open={advOpen}>
-        <summary>定員・出欠の締め切り・会費</summary>
+      </div>
+      <div className="fsec">
+        <span className="fl">📅 日にち</span>
+        <div className="chips">
+          {dateChips.map(([l, d]) => <button key={l} type="button" className={`chip2 ${f.date === d ? 'on' : ''}`} aria-pressed={f.date === d} onClick={() => set('date')(d)}>{l}</button>)}
+          <label className="chip2 datechip"><span>📅 選ぶ</span><input type="date" id="f-date" required value={f.date} onChange={e => set('date')(e.target.value)} aria-label="日にちを選ぶ" /></label>
+        </div>
+        <p className="picked-date">{f.date ? fmt(f.date) : '日にちを選んでください'}</p>
+      </div>
+      <div className="fsec">
+        <span className="fl">🕖 時間</span>
+        <div className="g2">
+          <TimeSelect id="f-start" label="開始" value={f.start} onChange={set('start')} />
+          <TimeSelect id="f-end" label="終了" value={f.end} onChange={set('end')} />
+        </div>
+        <div className="chips">
+          {TIME_CHIPS.map(t => <button key={t.l} type="button" className={`chip2 sm ${f.start === t.s && f.end === t.e ? 'on' : ''}`} onClick={() => setF(x => ({ ...x, start: t.s, end: t.e }))}>{t.l}</button>)}
+        </div>
+        {cl.length > 0 && <div className="warn">⚠ {clashText(cl)}と時間が重なっています。このまま保存することもできます。</div>}
+      </div>
+      <div className="fsec">
+        <label className="fl" htmlFor="f-place">📍 場所</label>
+        <input type="text" id="f-place" maxLength={60} value={f.place} onChange={e => set('place')(e.target.value)} placeholder="例：オンライン（Discord）／ VC：#雑談" />
+      </div>
+      <div className="fsec"><AudiencePicker data={data} circleId={circleId} value={aud} onChange={setAud} what="予定" /></div>
+      <details className="adv fsec" open={advOpen || !!f.desc}>
+        <summary>⚙️ くわしい設定<small>詳細・定員・締め切り・繰り返し・会費など</small></summary>
         <div className="in">
+          <label>詳細<textarea id="f-desc" maxLength={500} value={f.desc} onChange={e => set('desc')(e.target.value)} placeholder="持ち物、初参加の方へのひとことなど" /></label>
+          {!edit && (
+            <div className="g2">
+              <label>繰り返し
+                <select id="f-rep" value={f.rep} onChange={e => set('rep')(e.target.value)}>
+                  <option value="">しない</option><option value="weekly">毎週</option><option value="biweekly">隔週</option><option value="monthly">毎月（同じ日）</option>
+                </select>
+              </label>
+              <label>回数
+                <select id="f-cnt" value={f.cnt} onChange={e => set('cnt')(e.target.value)} disabled={!f.rep}>
+                  {[2, 3, 4, 5, 6, 8, 10, 12].map(n => <option key={n}>{n}</option>)}
+                </select>
+              </label>
+            </div>
+          )}
           <div className="g2">
             <label>定員（空欄で制限なし）<input type="number" id="f-cap" min={1} max={500} inputMode="numeric" value={f.cap} onChange={e => set('cap')(e.target.value)} placeholder="例：8" /></label>
             <label>出欠の締め切り<input type="date" id="f-rsvpby" value={f.rsvpBy} onChange={e => set('rsvpBy')(e.target.value)} /></label>
@@ -349,10 +373,11 @@ export function EventForm({ circleId, edit, date, card }: { circleId: string; ed
       {laterInSeries > 0 && (
         <label className="check"><input type="checkbox" checked={f.syncSeries} onChange={e => set('syncSeries')(e.target.checked)} />このあとの繰り返し（{laterInSeries}回）にも同じ変更を反映する（日付と締め切り以外）</label>
       )}
+      {!edit && !card && <button type="button" className="linkish to-poll" onClick={() => open(<PollForm circleId={circleId} />)}>日にちが決まっていないときは「みんなの都合を聞く」 ›</button>}
       <div className="err">{err}</div>
       <div className="fa">
         <button type="button" className="btn ghost" onClick={close}>キャンセル</button>
-        <button className="btn primary" disabled={saving}>{edit ? '保存する' : '作成する'}</button>
+        <button className="btn primary" disabled={saving}>{edit ? '保存する' : card ? '上映会を作る' : '予定を作る'}</button>
       </div>
     </form>
   );

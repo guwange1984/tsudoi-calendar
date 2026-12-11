@@ -827,3 +827,67 @@ button.ans-row{cursor:pointer}
 .tour-foot{display:flex;align-items:center;gap:8px;justify-content:flex-end}
 .tour-foot small{margin-right:auto;color:var(--muted);font-variant-numeric:tabular-nums}
 .tour-foot .btn{min-height:38px}
+
+/* ===== ④ 作る側の画面 ===== */
+.evform{display:grid;gap:12px}
+.fsec{display:grid;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px}
+.fl{font-size:15px;font-weight:700;color:var(--fg)}
+.fsec .sec h3{font-size:15px;color:var(--fg);font-weight:700}
+.seg.sm label span{padding:6px 12px;font-size:13px}
+.chip2.sm{padding:4px 12px;font-size:13px;min-height:32px}
+.chip2.ghost{border-style:dashed}
+.datechip{position:relative;display:inline-flex;align-items:center;overflow:hidden}
+.datechip input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.picked-date{margin:0;font-weight:700;font-size:16px;color:var(--accent)}
+.adv.fsec summary{cursor:pointer;font-weight:700;font-size:15px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.adv.fsec summary small{font-weight:400;color:var(--muted);font-size:12.5px}
+.to-poll{color:#6b3fa0;text-decoration:underline;text-underline-offset:3px;font-size:14px;justify-self:center}
+
+.cpick{display:grid;gap:10px}
+.cpick-cal{background:var(--surface-2);border-radius:14px;padding:10px}
+.cpick-cal .dc-day{min-height:44px}
+.cpick-cal .dc-day:disabled{opacity:.35;cursor:default}
+.cpick-list{display:grid;gap:8px}
+.cpick-row{display:grid;gap:8px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--surface)}
+.cpick-head{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px 10px}
+.cpick-head b{font-size:15px;white-space:nowrap}
+@media (max-width:480px){.cpick-head{grid-template-columns:1fr auto}.cpick-head .chips{grid-column:1/-1;grid-row:2}}
+
+.results{display:grid;gap:12px}
+.best-card{display:grid;gap:10px;background:var(--surface);border:2px solid var(--accent);border-radius:16px;padding:16px}
+.best-card.empty{border:1px dashed var(--line)}
+.best-h{font-weight:700;color:var(--accent);font-size:15px}
+.best-when{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.best-when b{font-size:22px;font-family:var(--f-display)}
+.best-card .btn.lg{width:100%;min-height:50px;font-size:17px}
+table.matrix th.best,table.matrix td.best{background:color-mix(in srgb,var(--yes) 10%,var(--surface))}
+table.matrix td.best.vo{background:var(--yes-soft)}
+.ocount{display:inline-block;font-size:12px;font-weight:700;color:var(--yes);background:var(--yes-soft);border-radius:99px;padding:0 8px;margin-bottom:2px}
+.not-yet{display:grid;gap:4px;background:#efe7fb;color:#4b2f7a;border-radius:12px;padding:10px 14px;font-size:14px;font-weight:500}
+.other-dec{border:1px solid var(--line);border-radius:12px;padding:4px 12px;background:var(--surface)}
+.other-dec summary{cursor:pointer;font-weight:600;padding:8px 0}
+.od-row{display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid var(--line);padding:8px 0}
+.od-row span{display:grid}
+.od-row small{color:var(--muted);font-size:12.5px}
+.overlay-link{color:var(--accent);font-size:14px;justify-self:center;text-decoration:underline;text-underline-offset:3px}
+
+.my-list,.my-week{display:grid;gap:14px}
+.my-group,.my-day{display:grid;gap:8px}
+.my-group h3,.my-day h3{font-size:16px;margin:0;display:flex;align-items:center;gap:8px}
+.my-group h3 .bar{display:inline-block;width:4px;height:18px;border-radius:2px;background:var(--accent)}
+.my-day.today h3{color:var(--accent)}
+.my-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 14px;cursor:pointer;color:var(--fg);min-height:58px}
+.my-row:hover{border-color:var(--accent)}
+.my-row .when{display:grid;border-right:1px solid var(--line);padding-right:12px;min-width:58px;text-align:center}
+.my-row .when b{font-size:16px;font-variant-numeric:tabular-nums}
+.my-row .when small{font-size:11.5px;color:var(--muted)}
+.my-row .what{display:grid;min-width:0;gap:2px}
+.my-row .what b{font-size:15px;overflow-wrap:anywhere}
+.my-row .what small{font-size:12.5px;color:var(--muted)}
+.my-row .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--cc,var(--fg));margin-right:5px}
+.my-row.mine .dot{background:var(--fg)}
+.my-row .sts{display:flex;flex-direction:column;align-items:flex-end;gap:3px}
+.clash-tag{justify-self:start;font-size:12px;font-weight:700;color:var(--danger);border:1.5px solid var(--danger);border-radius:99px;padding:0 8px}
+.my-day .empty,.my-list .empty{margin:0;font-size:13px;padding:6px 2px}
+.cand2.nodate{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;border-bottom:0;padding-bottom:0}
+.cand2.nodate>button{grid-column:auto;grid-row:auto}

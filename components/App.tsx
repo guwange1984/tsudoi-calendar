@@ -5,8 +5,8 @@ import { SUPABASE_KEY, SUPABASE_URL, keyKind, projectHost } from '@/lib/supabase
 import { loadData, migrationHint, signInWithDiscord } from '@/lib/load';
 import type { Circle, Data } from '@/lib/types';
 import {
-  answerState, answered, busyOf, circleVar, clashes, fmt, myAnswerHere, myDraft, optionWhen, tm, errMsg, fmtDT, myCircles, myStatus, optionsOf, parse, roleIn,
-  rsvpClosed, rsvpPending, votingClosed, waitlist,
+  answered, busyOf, circleVar, clashes, myAnswerHere, myDraft, optionWhen, errMsg, fmtDT, myCircles, myStatus, optionsOf, parse, roleIn,
+  rsvpClosed, votingClosed, waitlist,
 } from '@/lib/util';
 import { AppCtx, useApp, type Ctx, type Tab, type View } from './ctx';
 import { CalNav, MonthGrid, MonthList, monthItems, type Item } from './Calendar';
@@ -17,7 +17,7 @@ import { CardModal, CardsTab } from './Cards';
 import { ThemeModal, themesToVote } from './Themes';
 import { PersonalForm, PersonalModal, SyncModal } from './Personal';
 import WeekBoard from './WeekBoard';
-import { CircleMonth } from './Everyone';
+import { CircleMonth, MyList } from './Everyone';
 import { TourHost, type Tour, type TourStep } from './Tour';
 import { AnswerView, CreateSheet, HelpMenu, HomeView, MoreView, TabBar, pendingItems } from './Shell';
 
@@ -331,6 +331,8 @@ function CircleView({ circle, ui, setUi, move, onCreate }: ViewProps & { circle:
 
 function MyView({ ui, setUi, move }: ViewProps) {
   const { data, open } = useApp();
+  const [mode, setMode] = useState<'list' | 'week' | 'month'>(() => load<'list' | 'week' | 'month'>('tsudoi-myview', 'list'));
+  const chooseMode = (m: 'list' | 'week' | 'month') => { setMode(m); store('tsudoi-myview', m); };
   const mine = myCircles(data);
   const ids = new Set(mine.map(c => c.id));
   const busy = busyOf(data);
@@ -352,8 +354,6 @@ function MyView({ ui, setUi, move }: ViewProps) {
   items.forEach(i => { i.clash = clashes(i, busy, i.key); });
   const ops = data.polls.filter(p => ids.has(p.circle_id) && !votingClosed(p)).sort((a, b) => Number(answered(data, a)) - Number(answered(data, b)));
   if (ui.showPoll) items.push(...pollCandidates(data, ops, true, open));
-  const unans = ops.filter(p => !answered(data, p)).length;
-  const rsvpTodo = rsvpPending(data);
   const monthClash = monthItems(items, ui.y, ui.m).filter(i => i.cls !== 'poll' && i.clash?.length).length;
   return (
     <>
@@ -364,43 +364,32 @@ function MyView({ ui, setUi, move }: ViewProps) {
           <button className="btn" onClick={() => open(<SyncModal />)}>外部カレンダーと連携</button>
         </div>
       </section>
-      <CalNav y={ui.y} m={ui.m} onMove={move} />
-      {monthClash > 0 && <div className="alert">⚠ この月に、時間が重なっている予定が{monthClash}件あります。赤い枠の予定を確かめてください。</div>}
-      <div className="legend">
-        <span><i style={{ background: 'var(--fg)' }} />自分の予定（非公開）</span>
-        {mine.map(c => <span key={c.id}><i style={{ background: `var(--c${c.color % 6})` }} />{c.name}</span>)}
-        <span><i style={{ border: '1.5px dashed var(--muted)' }} />日程調整の候補日</span>
-        <span><i className="cl" />時間が重なっている</span>
-        <label className="check"><input type="checkbox" checked={ui.showMaybe} onChange={() => setUi(u => ({ ...u, showMaybe: !u.showMaybe }))} />「未定」「キャンセル待ち」も表示</label>
-        <label className="check"><input type="checkbox" checked={ui.showPoll} onChange={() => setUi(u => ({ ...u, showPoll: !u.showPoll }))} />候補日を表示</label>
+      <div className="seg" role="radiogroup" aria-label="表示">
+        {(['list', 'week', 'month'] as const).map(k => (
+          <label key={k}><input type="radio" name="myv" checked={mode === k} onChange={() => chooseMode(k)} /><span>{k === 'list' ? 'リスト' : k === 'week' ? '週' : '月'}</span></label>
+        ))}
       </div>
-      <MonthGrid y={ui.y} m={ui.m} items={items} onAdd={d => open(<PersonalForm date={d} />)} />
-      <section className="list" id="pending-list">
-        <h3>回答待ち{unans + rsvpTodo.length > 0 && <small>未回答 {unans + rsvpTodo.length}件</small>}</h3>
-        {rsvpTodo.map(e => {
-          const c = data.circles.find(x => x.id === e.circle_id)!;
-          return (
-            <button key={e.id} className="li pr" onClick={() => open(<EventModal id={e.id} />)}>
-              <span className="ti"><span className="sw" style={circleVar(c.color)} />
-                <span><span className="sub">{c.name}・予定の出欠・{fmt(e.date)} {tm(e.start_time, e.end_time)}</span><br />{e.title}</span>
-              </span>
-              <span className="sts"><span className="st todo">出欠を回答</span></span>
-            </button>
-          );
-        })}
-        {ops.length ? ops.map(p => {
-          const c = data.circles.find(x => x.id === p.circle_id)!;
-          return (
-            <button key={p.id} className="li pr" onClick={() => open(<PollCard id={p.id} showCircle inModal />)}>
-              <span className="ti"><span className="sw" style={circleVar(c.color)} />
-                <span><span className="sub">{c.name}・{p.kind === 'choice' ? '投票' : '日程調整'}{p.deadline ? `・締め切り${fmtDT(new Date(p.deadline))}` : ''}</span><br />{p.title}</span>
-              </span>
-              <span className="sts">{(() => { const a = answerState(data, p); return a.state === 'done' ? <span className="st none">回答済み</span> : a.state === 'partial' ? <span className="st maybe">途中 {a.answered}/{a.total}</span> : <span className="st todo">回答する</span>; })()}</span>
-            </button>
-          );
-        }) : rsvpTodo.length ? null : <div className="empty">回答待ちの日程調整・投票・予定はありません。</div>}
-      </section>
-      <MonthList y={ui.y} m={ui.m} items={items} title="この月のあなたの予定" />
+      {mode === 'month' ? (
+        <>
+          <CalNav y={ui.y} m={ui.m} onMove={move} />
+          {monthClash > 0 && <div className="alert">⚠ この月に、時間が重なっている予定が{monthClash}件あります。赤い枠の予定を確かめてください。</div>}
+          <div className="legend">
+            <span><i style={{ background: 'var(--fg)' }} />自分の予定（非公開）</span>
+            {mine.map(c => <span key={c.id}><i style={{ background: `var(--c${c.color % 6})` }} />{c.name}</span>)}
+            <span><i style={{ border: '1.5px dashed var(--muted)' }} />日程調整の候補日</span>
+            <span><i className="cl" />時間が重なっている</span>
+            <label className="check"><input type="checkbox" checked={ui.showMaybe} onChange={() => setUi(u => ({ ...u, showMaybe: !u.showMaybe }))} />「未定」「キャンセル待ち」も表示</label>
+            <label className="check"><input type="checkbox" checked={ui.showPoll} onChange={() => setUi(u => ({ ...u, showPoll: !u.showPoll }))} />候補日を表示</label>
+          </div>
+          <MonthGrid y={ui.y} m={ui.m} items={items} onAdd={d => open(<PersonalForm date={d} />)} />
+          <MonthList y={ui.y} m={ui.m} items={items} title="この月のあなたの予定" />
+        </>
+      ) : (
+        <>
+          <label className="check" style={{ fontSize: 13 }}><input type="checkbox" checked={ui.showMaybe} onChange={() => setUi(u => ({ ...u, showMaybe: !u.showMaybe }))} />「未定」「キャンセル待ち」も表示</label>
+          <MyList items={items.filter(i => i.cls !== 'poll')} mode={mode} />
+        </>
+      )}
     </>
   );
 }

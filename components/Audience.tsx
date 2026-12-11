@@ -5,17 +5,17 @@ import { nameOf } from '@/lib/util';
 import { Avatar } from './ctx';
 
 /** 見せる相手を選ぶ：サークル全員／グループや人を選ぶ */
-export function AudiencePicker({ data, circleId, value, onChange, what }:
-  { data: Data; circleId: string; value: Audience; onChange: (a: Audience) => void; what: string }) {
+export function AudiencePicker({ data, circleId, value, onChange, what, title = '👥 だれに見せる？' }:
+  { data: Data; circleId: string; value: Audience; onChange: (a: Audience) => void; what: string; title?: string }) {
   const members = data.members.filter(m => m.circle_id === circleId && m.user_id !== data.meId);
   const groups = data.groups.filter(g => g.circle_id === circleId);
   const toggle = (key: 'users' | 'groups', id: string) =>
     onChange({ ...value, [key]: value[key].includes(id) ? value[key].filter(x => x !== id) : [...value[key], id] });
   return (
     <div className="sec">
-      <h3>見せる相手</h3>
-      <div className="seg" role="radiogroup" aria-label="見せる相手">
-        <label><input type="radio" name="aud" checked={value.all} onChange={() => onChange({ ...value, all: true })} /><span>サークル全員</span></label>
+      <h3>{title}</h3>
+      <div className="seg" role="radiogroup" aria-label={title}>
+        <label><input type="radio" name="aud" checked={value.all} onChange={() => onChange({ ...value, all: true })} /><span>サークルのみんな</span></label>
         <label><input type="radio" name="aud" checked={!value.all} onChange={() => onChange({ ...value, all: false })} /><span>相手を選ぶ</span></label>
       </div>
       {!value.all && (

@@ -251,7 +251,7 @@ export function CandidatesForm({ pollId }: { pollId: string }) {
 }
 
 /** 候補ごとに、誰が○△×かを一目で比べる一覧（名前 × 候補） */
-export function AnswerMatrix({ p }: { p: Poll }) {
+export function AnswerMatrix({ p, best }: { p: Poll; best?: string }) {
   const { data, open } = useApp();
   const opts = optionsOf(data, p.id);
   const people = audienceUsers(data, 'poll', p);
@@ -276,10 +276,11 @@ export function AnswerMatrix({ p }: { p: Poll }) {
               <th>名前</th>
               {opts.map(o => {
                 const w = optionWhen(o);
+                const nO = rows.filter(u => { const c = cell(o, u); return c.v === 'o' && !c.carried; }).length;
                 return (
-                  <th key={o.id}>
+                  <th key={o.id} className={o.id === best ? 'best' : ''}>
                     <button type="button" className="linkish" onClick={() => open(<SlotDetail pollId={p.id} optionId={o.id} />)}>
-                      {fmt(w.date)}<br /><small>{w.label.replace(/^\S+\s/, '')}</small>
+                      <span className="ocount">○{nO}</span><br />{fmt(w.date)}<br /><small>{w.label.replace(/^\S+\s/, '')}</small>
                     </button>
                   </th>
                 );
@@ -292,14 +293,10 @@ export function AnswerMatrix({ p }: { p: Poll }) {
                 <td>{nameOf(data, u)}{u === data.meId && <span className="muted">（あなた）</span>}</td>
                 {opts.map(o => {
                   const c = cell(o, u);
-                  return <td key={o.id} className={`mx ${c.carried ? 'draft' : `v${c.v || ''}`}`}>{c.v ? MARK[c.v] : <span className="muted">-</span>}{c.carried && <small> 下書き</small>}</td>;
+                  return <td key={o.id} className={`mx ${c.carried ? 'draft' : `v${c.v || ''}`} ${o.id === best ? 'best' : ''}`}>{c.v ? MARK[c.v] : ''}{c.carried && <small> 下書き</small>}</td>;
                 })}
               </tr>
             ))}
-            <tr className="sum">
-              <td>○の数</td>
-              {opts.map(o => <td key={o.id}>{rows.filter(u => { const c = cell(o, u); return c.v === 'o' && !c.carried; }).length}</td>)}
-            </tr>
           </tbody>
         </table>
       </div>

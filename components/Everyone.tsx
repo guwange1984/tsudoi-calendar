@@ -1,7 +1,8 @@
 'use client';
 import { useState } from 'react';
 import type { Circle } from '@/lib/types';
-import { busyOf, clashes, fmt, iso, myCircles, myStatus, off, optionWhen, optionsOf, parse, tm, votingClosed } from '@/lib/util';
+import { busyOf, clashes, fmt, hm, iso, myCircles, myStatus, off, optionWhen, optionsOf, parse, tm, votingClosed } from '@/lib/util';
+import type { Item } from './Calendar';
 import { useApp } from './ctx';
 import { EventModal } from './EventParts';
 import { PollCard } from './PollParts';
@@ -110,6 +111,63 @@ export function CircleMonth({ circle, y, m, onMove }: { circle: Circle; y: numbe
           );
         })}
       </section>
+    </div>
+  );
+}
+
+/* ---------- 自分の予定：リスト・週 ---------- */
+export function MyList({ items, mode }: { items: Item[]; mode: 'list' | 'week' }) {
+  const [wk, setWk] = useState(0);
+  const today = off(0);
+  const ws = (() => { const x = parse(today); x.setDate(x.getDate() - x.getDay() + wk * 7); return x; })();
+  const sorted = [...items].sort((a, b) => (a.date + (a.start || '')).localeCompare(b.date + (b.start || '')));
+  const row = (i: Item, showDate: boolean) => (
+    <button key={i.key} type="button" className={`my-row ${i.cls}`} onClick={i.onOpen} style={i.style}>
+      <span className="when">{showDate && <small>{fmt(i.date).replace(/^\d+月/, m => m)}</small>}<b>{i.start ? hm(i.start) : '終日'}</b></span>
+      <span className="what"><b>{i.title}</b><small><i className="dot" />{i.sub}</small>{i.clash && i.clash.length > 0 && <span className="clash-tag">重なっています</span>}</span>
+      <span className="sts">{i.status}</span>
+    </button>
+  );
+  if (mode === 'week') {
+    const days = Array.from({ length: 7 }, (_, k) => { const x = new Date(ws); x.setDate(ws.getDate() + k); return iso(x); });
+    return (
+      <div className="my-week">
+        <div className="calnav">
+          <button type="button" className="btn" aria-label="前の週" onClick={() => setWk(w => w - 1)}>‹</button>
+          <h2>{fmt(days[0])} 〜 {fmt(days[6])}</h2>
+          <button type="button" className="btn" aria-label="次の週" onClick={() => setWk(w => w + 1)}>›</button>
+          <button type="button" className="btn ghost" onClick={() => setWk(0)}>今週</button>
+        </div>
+        {days.map(d => {
+          const list = sorted.filter(i => i.date === d);
+          return (
+            <section key={d} className={`my-day ${d === today ? 'today' : ''}`}>
+              <h3>{fmt(d)}{d === today && <span className="st yes">今日</span>}</h3>
+              {list.length ? list.map(i => row(i, false)) : <p className="muted empty">予定なし</p>}
+            </section>
+          );
+        })}
+      </div>
+    );
+  }
+  // リスト：今日・明日・今週・来週以降（60日先まで）
+  const tm1 = off(1), endWeek = (() => { const x = parse(today); x.setDate(x.getDate() + (7 - x.getDay()) % 7); return iso(x); })(), horizon = off(60);
+  const groups: [string, Item[]][] = [
+    ['今日', sorted.filter(i => i.date === today)],
+    ['明日', sorted.filter(i => i.date === tm1)],
+    ['今週', sorted.filter(i => i.date > tm1 && i.date <= endWeek)],
+    ['来週以降', sorted.filter(i => i.date > endWeek && i.date > tm1 && i.date <= horizon)],
+  ];
+  const any = groups.some(([, l]) => l.length);
+  return (
+    <div className="my-list">
+      {!any && <p className="muted empty">これからの予定はまだありません。「＋ 自分の予定」や、サークルの予定に「参加」と答えると、ここに並びます。</p>}
+      {groups.filter(([, l]) => l.length).map(([h, l]) => (
+        <section key={h} className="my-group">
+          <h3><i className="bar" />{h}</h3>
+          {l.map(i => row(i, h !== '今日' && h !== '明日'))}
+        </section>
+      ))}
     </div>
   );
 }
