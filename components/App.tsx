@@ -163,8 +163,8 @@ function AppMain() {
           : view === 'my' ? <MyView ui={ui} setUi={setUi} move={move} />
           : view === 'week' ? <WeekBoard />
           : view === 'answer' ? <AnswerView circleId={ui.answerCircle || undefined} onClear={() => setUi(u => ({ ...u, answerCircle: '' }))} />
-          : view === 'more' ? <MoreView circle={circle} onGo={goView} onAddCircle={() => setModal(<AddCircle />)} onSettings={() => setUi(u => ({ ...u, view: 'settings', tab: 'mem' }))} />
-          : view === 'settings' ? <SettingsView circle={circle!} tab={ui.tab === 'news' ? 'news' : 'mem'} setTab={t => setUi(u => ({ ...u, tab: t }))} onBack={() => goView('more')} />
+          : view === 'more' ? <MoreView onGo={goView} onAddCircle={() => setModal(<AddCircle />)} />
+          : view === 'settings' ? <SettingsView circle={circle!} tab={ui.tab === 'news' ? 'news' : 'mem'} setTab={t => setUi(u => ({ ...u, tab: t }))} onBack={() => goView('circle')} />
           : <CircleView circle={circle!} ui={ui} setUi={setUi} move={move} onCreate={openCreate} />}
       </main>
       <footer><div className="wrap"><span>つどいカレンダー</span><span>困ったときはサークルの管理者に相談してください</span></div></footer>
@@ -257,7 +257,10 @@ function CircleView({ circle, ui, setUi, move, onCreate }: ViewProps & { circle:
             {myCircles(data).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </label>
-        <p className="muted cmeta">メンバー{data.members.filter(m => m.circle_id === circle.id).length}人・あなたは{role === 'admin' ? '管理者' : 'メンバー'}です</p>
+        <div className="cmeta-row">
+          <p className="muted cmeta">メンバー{data.members.filter(m => m.circle_id === circle.id).length}人・あなたは{role === 'admin' ? '管理者' : 'メンバー'}です</p>
+          <button className="btn sm ghost" onClick={() => setUi(u => ({ ...u, view: 'settings', tab: 'mem' }))}>⚙ {role === 'admin' ? 'サークルの設定' : 'メンバー・招待'}</button>
+        </div>
         <div className="cc-actions">
           <button className="btn primary" onClick={() => onCreate(circle.id)}>＋ このサークルで予定を作る</button>
           <button className="btn" onClick={() => setUi(u => ({ ...u, view: 'answer', answerCircle: circle.id }))}>💬 このサークルの回答（{pendingItems(data, circle.id).total}件）</button>
@@ -421,7 +424,7 @@ function SettingsView({ circle, tab, setTab, onBack }: { circle: Circle; tab: 'm
   return (
     <>
       <section className="headrow">
-        <div><button className="btn sm ghost back" onClick={onBack}>‹ その他</button><h1>{admin ? 'サークルの設定' : 'メンバー・招待'}</h1><p className="muted">{circle.name}</p></div>
+        <div><button className="btn sm ghost back" onClick={onBack}>‹ みんなの予定</button><h1>{admin ? 'サークルの設定' : 'メンバー・招待'}</h1><p className="muted">「{circle.name}」の設定です</p></div>
       </section>
       <div className="seg" role="radiogroup" aria-label="設定の種類">
         <label><input type="radio" name="st" checked={tab === 'mem'} onChange={() => setTab('mem')} /><span>メンバー・招待</span></label>

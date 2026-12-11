@@ -1,7 +1,9 @@
 'use client';
 import { useState } from 'react';
-import type { Circle, Data } from '@/lib/types';
-import { answered, circleVar, fmt, myCircles, myStatus, off, roleIn, rsvpClosed, rsvpPending, tm, votingClosed, waitlist } from '@/lib/util';
+import type { Data } from '@/lib/types';
+import { answerState, answered, busyOf, circleVar, clashes, errMsg, fmt, fmtDT, myCircles, myStatus, off, optionsOf, rsvpClosed, rsvpPending, tm, votingClosed, waitlist } from '@/lib/util';
+import { supabase } from '@/lib/supabase/client';
+import { AnswerScreen } from './Answer';
 import { Avatar, useApp, type View } from './ctx';
 import { EventForm, EventModal } from './EventParts';
 import { PollCard, PollForm } from './PollParts';
@@ -132,38 +134,30 @@ export function AnswerView({ circleId, onClear }: { circleId?: string; onClear?:
     <div className="answer">
       <section className="headrow"><div><h1>回答</h1><p className="muted">{only ? <>「{only.name}」の答えていないものだけを出しています。<button className="linkish" onClick={onClear}>すべてのサークルを見る</button></> : '答えていない予定や、みんなの都合を聞くものが、すべてのサークル分まとめて出ます。'}</p></div></section>
       {p.total === 0 && <div className="panel"><p style={{ margin: 0 }}>🎉 いま答えていないものはありません。</p></div>}
+      {p.polls.length > 0 && (
+        <section className="ans-group">
+          <h3 className="sh">💬 みんなの都合を聞く・投票<small>{p.polls.length}件</small></h3>
+          {p.polls.map(x => x.kind === 'date' ? <PollAnswerRow key={x.id} id={x.id} /> : <PollCard key={x.id} id={x.id} showCircle />)}
+        </section>
+      )}
       {p.events.length > 0 && (
-        <section className="list">
-          <h3>予定の出欠<small>{p.events.length}件</small></h3>
-          {p.events.map(e => {
-            const c = data.circles.find(x => x.id === e.circle_id)!;
-            return (
-              <button key={e.id} className="li pr" onClick={() => open(<EventModal id={e.id} />)}>
-                <span className="ti"><span className="sw" style={circleVar(c.color)} /><span><span className="sub">{c.name}・{fmt(e.date)} {tm(e.start_time, e.end_time)}</span><br />{e.title}</span></span>
-                <span className="sts"><span className="st todo">{rsvpClosed(e) ? '締め切り' : '出欠を答える'}</span></span>
-              </button>
-            );
-          })}
+        <section className="ans-group">
+          <h3 className="sh">📅 予定の出欠<small>{p.events.length}件</small></h3>
+          {p.events.map(e => <RsvpRow key={e.id} id={e.id} />)}
         </section>
       )}
       {p.themes.length > 0 && (
-        <section className="list">
-          <h3>お題の投票<small>{p.themes.length}件</small></h3>
+        <section className="ans-group">
+          <h3 className="sh">🎞 お題の投票<small>{p.themes.length}件</small></h3>
           {p.themes.map(t => {
             const c = data.circles.find(x => x.id === t.circle_id)!;
             return (
-              <button key={t.id} className="li pr" onClick={() => open(<ThemeModal id={t.id} />)}>
-                <span className="ti"><span className="sw" style={circleVar(c.color)} /><span><span className="sub">{c.name}・お題募集</span><br />{t.title}</span></span>
-                <span className="sts"><span className="st todo">投票する</span></span>
+              <button key={t.id} className="ans-row" onClick={() => open(<ThemeModal id={t.id} />)}>
+                <span className="tx"><small><i className="dot" style={circleVar(c.color)} />{c.name}・お題募集</small><b>{t.title}</b></span>
+                <span className="btn sm primary">投票する</span>
               </button>
             );
           })}
-        </section>
-      )}
-      {p.polls.length > 0 && (
-        <section className="answer-polls">
-          <h3 className="sh">みんなの都合を聞く・投票<small>{p.polls.length}件</small></h3>
-          <div className="polls">{p.polls.map(x => <PollCard key={x.id} id={x.id} showCircle />)}</div>
         </section>
       )}
       {done.length > 0 && (
@@ -177,23 +171,73 @@ export function AnswerView({ circleId, onClear }: { circleId?: string; onClear?:
 }
 
 /* ---------- その他 ---------- */
-export function MoreView({ circle, onGo, onAddCircle, onSettings }: { circle?: Circle; onGo: (v: View) => void; onAddCircle: () => void; onSettings: () => void }) {
+export function MoreView({ onGo, onAddCircle }: { onGo: (v: View) => void; onAddCircle: () => void }) {
   const { data, open, signOut } = useApp();
   const me = data.profiles[data.meId];
-  const admin = circle && roleIn(data, circle.id) === 'admin';
   const row = (icon: string, label: string, onClick: () => void, badge?: React.ReactNode) => (
     <button type="button" className="more-row" onClick={onClick}><span className="ic" aria-hidden>{icon}</span><b>{label}</b>{badge}<span className="chev" aria-hidden>›</span></button>
   );
   return (
     <div className="more">
-      <section className="more-me"><Avatar p={me} size={48} /><div><b>{me?.display_name}さん</b><small>{circle ? circle.name : 'サークル未参加'}</small></div></section>
+      <section className="more-me"><Avatar p={me} size={48} /><div><b>{me?.display_name}さん</b><small>参加しているサークル：{myCircles(data).map(c => c.name).join('、') || 'なし'}</small></div></section>
       <div className="more-list">
         {row('🔔', '通知の設定', () => open(<NotifySettings />), <span className={`st ${data.prefs.push_enabled ? 'yes' : 'none'}`}>{data.prefs.push_enabled ? 'オン' : 'オフ'}</span>)}
         {row('📖', '使い方ガイドを見る', () => { window.location.href = '/help'; })}
-        {circle && row('⚙️', admin ? 'サークルの設定' : 'メンバー・招待', onSettings, admin ? <span className="st wait">管理者</span> : undefined)}
         {row('🗓', 'カレンダーで重ねて見る（上級）', () => onGo('week'))}
+        <p className="muted" style={{ margin: '0 4px', fontSize: 12.5 }}>サークルのメンバー・招待・Discordお知らせの設定は、「みんなの予定」でサークルを選んで「⚙」から開けます。</p>
         {row('➕', 'サークルを追加', onAddCircle)}
         {row('🚪', 'ログアウト', signOut)}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- 回答の一覧の1行 ---------- */
+function PollAnswerRow({ id }: { id: string }) {
+  const { data, open } = useApp();
+  const p = data.polls.find(x => x.id === id)!;
+  const c = data.circles.find(x => x.id === p.circle_id)!;
+  const a = answerState(data, p);
+  const opts = optionsOf(data, p.id);
+  return (
+    <div className="ans-row">
+      <span className="tx">
+        <small><i className="dot" style={circleVar(c.color)} />{c.name}・候補{opts.length}つ{p.deadline ? `・締め切り ${fmtDT(new Date(p.deadline))}` : ''}</small>
+        <b>{p.title}</b>
+        {a.state === 'partial' && <small className="part">途中（{a.answered}/{a.total}）</small>}
+      </span>
+      <button className="btn primary" onClick={() => open(<AnswerScreen pollId={p.id} />)}>{a.state === 'partial' ? '続きを答える' : '回答する'}</button>
+    </div>
+  );
+}
+
+/** 予定の出欠をその場で答える */
+function RsvpRow({ id }: { id: string }) {
+  const { data, reload, toast, open } = useApp();
+  const [busy, setBusy] = useState(false);
+  const e = data.events.find(x => x.id === id)!;
+  const c = data.circles.find(x => x.id === e.circle_id)!;
+  const cl = clashes({ date: e.date, start: e.start_time, end: e.end_time }, busyOf(data), e.id);
+  async function rsvp(v: 'yes' | 'maybe' | 'no') {
+    if (busy) return;
+    setBusy(true);
+    const { data: res, error } = await supabase().rpc('set_rsvp', { p_event: e.id, p_status: v });
+    setBusy(false);
+    if (error) return toast(errMsg(error));
+    toast(res === 'wait' ? '満員のため、キャンセル待ちで登録しました' : v === 'yes' ? '「参加」で答えました' : v === 'maybe' ? '「未定」で答えました' : '「不参加」で答えました');
+    await reload();
+  }
+  return (
+    <div className="ans-row rsvp">
+      <button type="button" className="tx linkish" onClick={() => open(<EventModal id={e.id} />)}>
+        <small><i className="dot" style={circleVar(c.color)} />{c.name}・{fmt(e.date)} {e.start_time ? tm(e.start_time, e.end_time) : '時間未定'}</small>
+        <b>{e.title} <span className="chev">›</span></b>
+        {cl.length > 0 && <small className="warn-t">⚠ あなたの予定「{cl[0].title}」と重なっています</small>}
+      </button>
+      <div className="rsvp-btns" role="group" aria-label="出欠">
+        <button className="ab ab-o" disabled={busy || rsvpClosed(e)} onClick={() => rsvp('yes')}><span className="mk">○</span>参加</button>
+        <button className="ab ab-t" disabled={busy || rsvpClosed(e)} onClick={() => rsvp('maybe')}><span className="mk">△</span>未定</button>
+        <button className="ab ab-x" disabled={busy || rsvpClosed(e)} onClick={() => rsvp('no')}><span className="mk">×</span>不参加</button>
       </div>
     </div>
   );

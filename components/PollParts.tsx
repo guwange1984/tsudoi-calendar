@@ -13,6 +13,7 @@ import { AudiencePicker, LimitedBadge, audienceError, saveAudience } from './Aud
 import { AnswerMatrix, AnswerStatus, CandidatesForm, DateRows, PollAudienceForm } from './PollDate';
 import { CandidateRow, candError, type Cand } from './Candidates';
 import { PollDesc, PollInfoForm } from './PollInfo';
+import { AnswerScreen } from './Answer';
 
 function Deadline({ p }: { p: Poll }) {
   if (!p.deadline) return null;
@@ -97,6 +98,12 @@ export function PollCard({ id, showCircle, inModal }: { id: string; showCircle?:
     return (
       <article className={`poll ${inModal ? 'inmodal' : ''}`}>
         {head(closed ? <span className="st none">締め切り・決定待ち</span> : (() => { const a = answerState(data, p); return a.state === 'done' ? <span className="st none">記入済み</span> : a.state === 'partial' ? <span className="st maybe">途中（{a.answered}/{a.total}）</span> : <span className="st todo">未記入</span>; })())}
+        {!closed && (
+          <div className="ans-entry">
+            <button className="btn primary" onClick={() => open(<AnswerScreen pollId={p.id} />)}>{answerState(data, p).state === 'none' ? '○△×で回答する' : '回答を直す'}</button>
+            <small className="muted">候補ごとに「行ける・たぶん・無理」を選んで送ります</small>
+          </div>
+        )}
         <DateRows p={p} />
         <AnswerMatrix p={p} />
         <AnswerStatus p={p} />

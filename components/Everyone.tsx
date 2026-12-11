@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import type { Circle } from '@/lib/types';
-import { busyOf, clashes, fmt, iso, myStatus, off, optionWhen, optionsOf, parse, tm, votingClosed } from '@/lib/util';
+import { busyOf, clashes, fmt, iso, myCircles, myStatus, off, optionWhen, optionsOf, parse, tm, votingClosed } from '@/lib/util';
 import { useApp } from './ctx';
 import { EventModal } from './EventParts';
 import { PollCard } from './PollParts';
@@ -38,7 +38,15 @@ export function CircleMonth({ circle, y, m, onMove }: { circle: Circle; y: numbe
     }
   }
   if (withMine) {
-    for (const x of data.personal) rows.push({ key: x.id, kind: 'mine', date: x.date, start: x.start_time, end: x.end_time, title: x.title, onOpen: () => open(<PersonalModal id={x.id} />) });
+    // 自分だけの予定と、ほかのサークルで「参加」「未定」と答えた予定
+    for (const x of data.personal) rows.push({ key: x.id, kind: 'mine', date: x.date, start: x.start_time, end: x.end_time, title: x.title, badge: '自分だけ', onOpen: () => open(<PersonalModal id={x.id} />) });
+    const mineCircles = new Set(myCircles(data).map(c => c.id));
+    for (const e of data.events.filter(x => x.circle_id !== circle.id && mineCircles.has(x.circle_id))) {
+      const v = myStatus(data, e.id);
+      if (v !== 'yes' && v !== 'maybe' && v !== 'wait') continue;
+      const cn = data.circles.find(c => c.id === e.circle_id)?.name || '';
+      rows.push({ key: e.id, kind: 'mine', date: e.date, start: e.start_time, end: e.end_time, title: `${e.title}（${cn}）`, badge: v === 'yes' ? '参加' : v === 'maybe' ? '未定' : '待ち', onOpen: () => open(<EventModal id={e.id} />) });
+    }
   }
   const shown = rows.filter(r => filter === 'all' || r.kind === filter || r.kind === 'mine');
   const byDay: Record<string, Row[]> = {};
