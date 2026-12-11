@@ -52,10 +52,9 @@ export function MembersTab({ circle }: { circle: Circle }) {
   }
 
   return (
-    <div className="cols">
-      <div style={{ display: 'grid', gap: 16 }}>
+    <div className="settings-stack">
         <section className="panel">
-          <h2>メンバーを招待する</h2>
+          <h2>👤＋ メンバーを招待する</h2>
           {role === 'admin' && secret ? (
             <>
               <p className="muted" style={{ margin: 0, fontSize: 14 }}>下の案内文をDiscordに貼るだけです。リンクを押した人は、そのまま参加画面に進めます。</p>
@@ -70,12 +69,16 @@ export function MembersTab({ circle }: { circle: Circle }) {
                 <button className="btn primary" onClick={() => copyText(inviteMessage(circle.name, secret.invite_code), toast, '案内文をコピーしました。Discordに貼り付けてください')}>案内文をコピー</button>
                 <button className="btn" onClick={() => copyText(inviteLink(secret.invite_code), toast, '招待リンクをコピーしました')}>リンクだけコピー</button>
               </div>
+              <div className="inv-exp">
+                <span className="fl">リンクの期限</span>
+                <div className="chips" role="radiogroup" aria-label="リンクの期限">
+                  {([[1, '1日'], [7, '7日'], [30, '30日'], [0, 'なし']] as const).map(([v, l]) => (
+                    <button key={v} type="button" role="radio" aria-checked={secret.invite_exp_days === v} className={`chip2 ${secret.invite_exp_days === v ? 'on' : ''}`}
+                      onClick={() => rpc('set_invite_limits', { p_circle: circle.id, p_exp_days: v, p_max_uses: secret.invite_max_uses }, v ? `リンクの期限を今日から${l}にしました` : 'リンクの期限をなしにしました')}>{l}</button>
+                  ))}
+                </div>
+              </div>
               <div className="g2">
-                <label>有効期限
-                  <select value={secret.invite_exp_days} onChange={e => rpc('set_invite_limits', { p_circle: circle.id, p_exp_days: +e.target.value, p_max_uses: secret.invite_max_uses }, '招待リンクの設定を変えました')}>
-                    {[[0, 'なし'], [1, '1日'], [7, '7日'], [30, '30日']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                  </select>
-                </label>
                 <label>使える回数
                   <select value={secret.invite_max_uses} onChange={e => rpc('set_invite_limits', { p_circle: circle.id, p_exp_days: secret.invite_exp_days, p_max_uses: +e.target.value }, '招待リンクの設定を変えました')}>
                     {[[0, '制限なし'], [5, '5回'], [10, '10回'], [20, '20回'], [50, '50回']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -94,18 +97,8 @@ export function MembersTab({ circle }: { circle: Circle }) {
           ) : role === 'admin' ? <p className="muted">読み込み中…</p>
             : <p className="muted" style={{ margin: 0 }}>新しい人を招待したいときは、管理者に招待リンクをもらってください。</p>}
         </section>
-        {role === 'admin' && secret && (
-          <section className="panel">
-            <h2>Discordとつなぐ</h2>
-            <p className="muted" style={{ margin: 0, fontSize: 14 }}>お知らせを流したいDiscordチャンネルの「Webhook URL」を貼り付けます。作り方：チャンネルの設定（歯車）→「連携サービス」→「ウェブフック」→「新しいウェブフック」→「ウェブフックURLをコピー」</p>
-            <label>Webhook URL<input type="text" value={hook} onChange={e => setHook(e.target.value)} placeholder="https://discord.com/api/webhooks/…" autoComplete="off" /></label>
-            <div className="row"><button className="btn primary sm" onClick={saveHook}>保存する</button>{secret.webhook_url && <span className="st yes">接続済み</span>}</div>
-            <p className="hint">このURLを知っている人は誰でもそのチャンネルに投稿できます。管理者以外には見えないように保存されます。</p>
-          </section>
-        )}
-      </div>
       <section className="panel">
-        <h2>メンバー（{members.length}人）</h2>
+        <h2>👥 メンバー（{members.length}人）</h2>
         <div>
           {members.map(m => {
             const adm = role === 'admin' && m.user_id !== data.meId;
@@ -123,6 +116,15 @@ export function MembersTab({ circle }: { circle: Circle }) {
         {role === 'admin' && <p className="hint">追放した人は、このサークルの予定や投票が見られなくなり、出欠の回答も消えます。再参加を防ぎたいときは、招待リンクも新しく発行してください。管理者を追放するときは、先に「メンバーにする」を押してください。</p>}
       </section>
       <GroupsPanel circle={circle} />
+        {role === 'admin' && secret && (
+          <section className="panel">
+            <h2>📣 Discordとつなぐ</h2>
+            <p className="muted" style={{ margin: 0, fontSize: 14 }}>お知らせを流したいDiscordチャンネルの「Webhook URL」を貼り付けます。作り方：チャンネルの設定（歯車）→「連携サービス」→「ウェブフック」→「新しいウェブフック」→「ウェブフックURLをコピー」</p>
+            <label>Webhook URL<input type="text" value={hook} onChange={e => setHook(e.target.value)} placeholder="https://discord.com/api/webhooks/…" autoComplete="off" /></label>
+            <div className="row"><button className="btn primary sm" onClick={saveHook}>保存する</button>{secret.webhook_url && <span className="st yes">接続済み</span>}</div>
+            <p className="hint">このURLを知っている人は誰でもそのチャンネルに投稿できます。管理者以外には見えないように保存されます。</p>
+          </section>
+        )}
       <CardsToggle circle={circle} />
       <CircleDangerZone circle={circle} />
     </div>

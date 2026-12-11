@@ -111,40 +111,53 @@ export function EventModal({ id }: { id: string }) {
           {e.repeat_label && <span className="badge" style={{ ['--cc' as string]: 'var(--line)' }}>🔁 {e.repeat_label}</span>}
           {!e.audience_all && <LimitedBadge />}
         </div>
-        <h2>{e.title}</h2>
+        <h2 className="ev-title"><span aria-hidden>{e.type === 'vc' ? '🎧' : '🎬'}</span>{e.title}</h2>
       </div>
-      <dl className="meta">
-        <dt>日時</dt><dd>{fmt(e.date)}　{tm(e.start_time, e.end_time)}</dd>
-        {e.place && <><dt>{e.type === 'vc' ? 'チャンネル' : '場所'}</dt><dd>{e.place}</dd></>}
-        {e.capacity && <><dt>定員</dt><dd>{yes}/{e.capacity}人{full ? '（満員）' : ''}{wl.length ? `・キャンセル待ち${wl.length}人` : ''}</dd></>}
-        {e.rsvp_by && <><dt>締め切り</dt><dd>{fmt(e.rsvp_by)}まで{closed ? '（締め切りました）' : `（${left(at(e.rsvp_by))}）`}</dd></>}
-        {per !== null && <><dt>会費</dt><dd>1人 {yen(per)}</dd></>}
-        {!e.audience_all && <><dt>見せる相手</dt><dd>{audienceText(data, 'event', e)}（{audienceUsers(data, 'event', e).length}人）</dd></>}
-        <dt>作成</dt><dd>{nameOf(data, e.created_by)}</dd>
-      </dl>
+      <div className="ev-info">
+        <div><span className="ic" aria-hidden>📅</span><b>{fmt(e.date)} {e.start_time ? tm(e.start_time, e.end_time) : '時間未定'}</b></div>
+        {e.place && <div><span className="ic" aria-hidden>📍</span><span>{e.type === 'vc' ? 'チャンネル：' : ''}{e.place}</span></div>}
+        <div><span className="ic" aria-hidden>👥</span><span className="aud-chip">{e.audience_all ? 'サークルのみんな' : `🔒 ${audienceText(data, 'event', e)}（${audienceUsers(data, 'event', e).length}人）`}</span></div>
+        {e.capacity && <div><span className="ic" aria-hidden>🎟</span><span>定員 {yes}/{e.capacity}人{full ? '（満員）' : ''}{wl.length ? `・キャンセル待ち${wl.length}人` : ''}</span></div>}
+        {e.rsvp_by && <div><span className="ic" aria-hidden>⏰</span><span>出欠の締め切り {fmt(e.rsvp_by)}{closed ? '（締め切りました）' : `（${left(at(e.rsvp_by))}）`}</span></div>}
+        {per !== null && <div><span className="ic" aria-hidden>💴</span><span>会費 1人 {yen(per)}</span></div>}
+        <div className="muted small"><span className="ic" aria-hidden>✏️</span><span>作成：{nameOf(data, e.created_by)}</span></div>
+      </div>
       {e.capacity && <div className={`capbar ${full ? 'full' : ''}`}><i style={{ width: `${Math.min(100, (yes / e.capacity) * 100)}%` }} /></div>}
       {cl.length > 0 && <div className="warn">⚠ {mv === 'yes' ? 'この予定は' : '参加すると'}、{clashText(cl)}と時間が{mv === 'yes' ? '重なっています' : '重なります'}。</div>}
       {e.description && <p className="desc">{e.description}</p>}
       {(() => { const card = e.movie_card_id && data.cards.find(x => x.id === e.movie_card_id); return card ? <CardView card={card} compact /> : null; })()}
 
       <section className="sec">
-        <h3>参加できますか？</h3>
+        <h3 className="sr-only">出欠</h3>
         {closed && <div className="note">出欠の締め切りを過ぎました。{mgr ? '管理者・作成者は変更できます。' : '変更したいときは作成者に連絡してください。'}</div>}
         <div className="rsvp">
           <button className={`yes ${mv === 'yes' ? 'on' : ''} ${mv === 'wait' ? 'wait' : ''}`} disabled={lock || busy} onClick={() => rsvp('yes')} aria-pressed={mv === 'yes' || mv === 'wait'}>
+            <span className="mk">○</span>
             {mv === 'wait' ? <>キャンセル待ち<small>{wl.indexOf(data.meId) + 1}番目・押すと取り消し</small></>
-              : full && mv !== 'yes' ? <>キャンセル待ち<small>満員のため</small></> : '参加'}
+              : full && mv !== 'yes' ? <>キャンセル待ち<small>満員のため</small></> : '参加する'}
           </button>
-          <button className={`maybe ${mv === 'maybe' ? 'on' : ''}`} disabled={lock || busy} onClick={() => rsvp('maybe')} aria-pressed={mv === 'maybe'}>未定</button>
-          <button className={`no ${mv === 'no' ? 'on' : ''}`} disabled={lock || busy} onClick={() => rsvp('no')} aria-pressed={mv === 'no'}>不参加</button>
+          <button className={`maybe ${mv === 'maybe' ? 'on' : ''}`} disabled={lock || busy} onClick={() => rsvp('maybe')} aria-pressed={mv === 'maybe'}><span className="mk">△</span>未定</button>
+          <button className={`no ${mv === 'no' ? 'on' : ''}`} disabled={lock || busy} onClick={() => rsvp('no')} aria-pressed={mv === 'no'}><span className="mk">×</span>参加しない</button>
         </div>
+        <div className="att">
+          <div className="att-h"><b>👥 参加 {yes}人{e.capacity ? `／定員${e.capacity}` : ''}</b></div>
+          {yesList.length > 0 ? (
+            <div className="att-faces">
+              {yesList.slice(0, 12).map(u => <span key={u} className="face"><Avatar p={data.profiles[u]} size={36} /><small>{nameOf(data, u).split(/[\s　]/)[0]}</small></span>)}
+              {yesList.length > 12 && <span className="face more">＋{yesList.length - 12}</span>}
+            </div>
+          ) : <p className="muted" style={{ margin: 0, fontSize: 13 }}>まだ参加の人はいません。</p>}
+        </div>
+        <details className="who-more">
+          <summary>ほかの回答（未定 {group('maybe').length}・参加しない {group('no').length}・まだ {noans.length}{wl.length ? `・キャンセル待ち ${wl.length}` : ''}）</summary>
         <div className="who-list">
           <div><b style={{ color: 'var(--yes)' }}>参加 {yes}{e.capacity ? `/${e.capacity}` : ''}</b><span>{group('yes').join('、') || '-'}</span></div>
           {wl.length > 0 && <div><b style={{ color: 'var(--wait)' }}>キャンセル待ち {wl.length}</b><span>{wl.map((u, i) => `${i + 1}. ${nameOf(data, u)}`).join('、')}</span></div>}
           <div><b style={{ color: 'var(--maybe)' }}>未定 {group('maybe').length}</b><span>{group('maybe').join('、') || '-'}</span></div>
           <div><b style={{ color: 'var(--no)' }}>不参加 {group('no').length}</b><span>{group('no').join('、') || '-'}</span></div>
-          <div><b className="muted">未回答 {noans.length}</b><span className="muted">{noans.join('、') || '-'}</span></div>
+          <div><b className="muted">まだ答えていない {noans.length}</b><span className="muted">{noans.join('、') || '-'}</span></div>
         </div>
+        </details>
         {e.capacity && <p className="muted" style={{ fontSize: 13, margin: 0 }}>参加の人が取り消すと、キャンセル待ちの1番目の人が自動で参加に繰り上がり、Discordにお知らせが流れます。</p>}
       </section>
 
@@ -198,9 +211,7 @@ export function EventModal({ id }: { id: string }) {
         </form>
       </section>
 
-      <div className="row">
-        <a className="btn sm" href={gcalUrl({ title: e.title, date: e.date, start: e.start_time, end: e.end_time, place: e.place, desc: e.description })} target="_blank" rel="noopener noreferrer">＋ Googleカレンダーに追加</a>
-      </div>
+      <a className="btn add-cal" href={gcalUrl({ title: e.title, date: e.date, start: e.start_time, end: e.end_time, place: e.place, desc: e.description })} target="_blank" rel="noopener noreferrer">📅 カレンダーに追加（Googleカレンダー）</a>
 
       {mgr && (
         <div className="mf">

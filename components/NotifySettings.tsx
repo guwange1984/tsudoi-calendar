@@ -101,12 +101,12 @@ function devStatus(d: Device) {
 }
 
 const TIMINGS: [keyof ReminderPrefs, string, string][] = [
-  ['week_before', '1週間前', '1週間前の12時'],
-  ['three_days', '3日前', '3日前の12時'],
-  ['day_before', '前日', '前日の20時'],
-  ['day_of', '当日の朝', '当日の朝8時'],
-  ['hour_before', '1時間前', '始まる1時間前'],
-  ['poll_deadline', '回答の締め切り前', '答えきっていない日程調整・投票の締め切り24時間前'],
+  ['week_before', '1週間前', '予定の1週間前の12時に知らせる'],
+  ['three_days', '3日前', '予定の3日前の12時に知らせる'],
+  ['day_before', '前日の夜8時', '予定の前日の20:00に知らせる'],
+  ['day_of', '当日の朝8時', '予定の当日の8:00に知らせる'],
+  ['hour_before', '始まる1時間前', '予定の1時間前に知らせる'],
+  ['poll_deadline', '回答の締め切り前', '答えきっていない日程調整・投票の、締め切りの24時間前'],
 ];
 
 export function NotifySettings() {
@@ -163,32 +163,24 @@ export function NotifySettings() {
     toast('テスト通知を送りました。登録しているすべての端末に、5分以内に届きます');
   }
 
+  const RECOMMENDED: Partial<ReminderPrefs> = { week_before: false, three_days: false, day_before: true, day_of: true, hour_before: true, poll_deadline: true };
+  const isRec = Object.entries(RECOMMENDED).every(([k, v]) => prefs[k as keyof ReminderPrefs] === v);
   return (
-    <>
+    <div className="nset">
       <div className="mh"><h2>通知の設定</h2><span className="muted">あなただけの設定です。ほかの人には見えません</span></div>
 
-      <section className="sec">
-        <h3>リマインドのタイミング</h3>
-        <p className="muted" style={{ margin: 0, fontSize: 13 }}>「参加」と答えた予定について、選んだタイミングでお知らせします。画面上部の「もうすぐの予定」にも、この設定が使われます。</p>
-        <div className="tg">
-          {TIMINGS.map(([k, l, s]) => (
-            <label key={k}><input type="checkbox" checked={!!prefs[k]} onChange={e => save({ [k]: e.target.checked })} /><span>{l}</span><small>{s}</small></label>
-          ))}
+      <section className="nbox">
+        <div className={`nstate ${state === 'on' && prefs.push_enabled ? 'on' : ''}`}>
+          <span className="ic" aria-hidden>🔔</span>
+          <b>この端末の通知：{state === 'checking' ? '確認中…' : state === 'on' && prefs.push_enabled ? 'オン ✓' : 'オフ'}</b>
         </div>
-      </section>
-
-      <section className="sec">
-        <h3>スマホ・PCへのプッシュ通知</h3>
-        <div className="tg">
-          <label><input type="checkbox" checked={prefs.push_enabled} onChange={e => save({ push_enabled: e.target.checked })} /><span>プッシュ通知を使う</span><small>オフにすると、どの端末にも届きません（画面上部のお知らせは出ます）</small></label>
-        </div>
-        {state === 'checking' && <p className="muted" style={{ margin: 0 }}>確認中…</p>}
         {state === 'on' && (
-          <div className="note">✓ この端末で通知を受け取ります。
-            <div className="row" style={{ marginTop: 8 }}><button className="btn sm" onClick={test}>テスト通知を送る</button><button className="btn sm ghost" disabled={busy} onClick={turnOff}>この端末への通知を止める</button></div>
+          <div className="row">
+            <button className="btn" onClick={test}>✈️ テスト通知を送る</button>
+            <button className="btn ghost" disabled={busy} onClick={turnOff}>この端末への通知を止める</button>
           </div>
         )}
-        {state === 'off' && <div className="row"><button className="btn primary" disabled={busy} onClick={turnOn}>この端末で通知を受け取る</button></div>}
+        {state === 'off' && <button className="btn primary lg" disabled={busy} onClick={turnOn}>この端末で通知を受け取る</button>}
         {state === 'denied' && <div className="warn">このブラウザで、このサイトの通知がブロックされています。ブラウザの設定（アドレスバーの鍵のマークなど）から通知を「許可」にしてから、もう一度開いてください。</div>}
         {state === 'ios-needs-home' && (
           <div className="note">iPhone・iPadで通知を受け取るには、先にホーム画面に追加してください。
@@ -197,24 +189,46 @@ export function NotifySettings() {
         )}
         {state === 'unsupported' && <p className="muted" style={{ margin: 0 }}>このブラウザはプッシュ通知に対応していません。Chrome・Edge・Firefox・Safari（ホーム画面に追加したもの）などで開いてください。</p>}
         {err && <div className="warn">{err}</div>}
-        <p className="muted" style={{ margin: 0, fontSize: 13 }}>通知は<b>端末ごと</b>に登録します。スマホとPCの両方で受け取りたいときは、それぞれの端末でこの画面を開いて「この端末で通知を受け取る」を押してください。</p>
-        {devices && (
-          <div className="devlist">
-            <div className="cap">登録済みの端末（{devices.length}台）</div>
-            {devices.length === 0 && <p className="muted" style={{ margin: 0, fontSize: 13 }}>まだありません。</p>}
-            {devices.map(d => (
-              <div key={d.endpoint} className="dev">
-                <div>
-                  <b>{d.device || '端末'}</b>{d.endpoint === mine && <span className="role admin">この端末</span>}
-                  <small>{devStatus(d)}</small>
-                </div>
-                <ArmButton className="btn sm ghost" armedLabel="もう一度押すと解除" onConfirm={() => removeDevice(d.endpoint)}>解除</ArmButton>
-              </div>
-            ))}
-          </div>
-        )}
+        <label className="switch"><span>プッシュ通知を使う<small>オフにすると、どの端末にも届きません（アプリの中のお知らせは出ます）</small></span><input type="checkbox" checked={prefs.push_enabled} onChange={e => save({ push_enabled: e.target.checked })} /><i aria-hidden /></label>
       </section>
-    </>
+
+      <section className="nbox">
+        <div className="nbox-h"><h3>📅 いつ知らせる？</h3><button className="btn sm ghost" disabled={isRec} onClick={() => save(RECOMMENDED)}>✨ おすすめにする</button></div>
+        <p className="muted" style={{ margin: 0, fontSize: 13 }}>「参加」と答えた予定について、選んだときに知らせます。ホームの「もうすぐの予定」にも使われます。</p>
+        {TIMINGS.map(([k, l, sub]) => (
+          <label key={k} className="switch"><span>{l}<small>{sub}</small></span><input type="checkbox" checked={!!prefs[k]} onChange={e => save({ [k]: e.target.checked })} /><i aria-hidden /></label>
+        ))}
+      </section>
+
+      {devices && (
+        <section className="nbox">
+          <h3>📱 通知を受け取る端末（{devices.length}台）</h3>
+          <p className="muted" style={{ margin: 0, fontSize: 13 }}>通知は端末ごとに登録します。スマホとPCの両方で受け取るときは、それぞれでこの画面を開いて登録してください。</p>
+          {devices.length === 0 && <p className="muted" style={{ margin: 0, fontSize: 13 }}>まだありません。</p>}
+          {devices.map(d => (
+            <div key={d.endpoint} className="dev">
+              <div>
+                <b>{d.device || '端末'}</b>{d.endpoint === mine && <span className="st yes">✓ この端末</span>}
+                <small>{devStatus(d)}</small>
+              </div>
+              <ArmButton className="btn sm ghost" armedLabel="もう一度押すと解除" onConfirm={() => removeDevice(d.endpoint)}>解除</ArmButton>
+            </div>
+          ))}
+        </section>
+      )}
+
+      <details className="nbox nhelp">
+        <summary>❓ 届かないときは？</summary>
+        <ol className="steps">
+          <li>上の「この端末の通知」が「オン ✓」になっているか確かめる（オフなら「この端末で通知を受け取る」）</li>
+          <li>「プッシュ通知を使う」がオンになっているか</li>
+          <li>「通知を受け取る端末」に、この端末があるか。「⚠ 送れませんでした」と出ていたら「解除」してから登録し直す</li>
+          <li>iPhoneは、ホーム画面に追加した「つどい」から開いて登録したものだけ届きます</li>
+          <li>スマホのおやすみモードや、端末の設定でブラウザ（または「つどい」）の通知が切れていないか</li>
+          <li>「テスト通知を送る」で、5分以内に届くか試す</li>
+        </ol>
+      </details>
+    </div>
   );
 }
 

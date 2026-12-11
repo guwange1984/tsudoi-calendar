@@ -891,3 +891,50 @@ table.matrix td.best.vo{background:var(--yes-soft)}
 .my-day .empty,.my-list .empty{margin:0;font-size:13px;padding:6px 2px}
 .cand2.nodate{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;border-bottom:0;padding-bottom:0}
 .cand2.nodate>button{grid-column:auto;grid-row:auto}
+
+/* ===== ⑤ 予定の詳細・通知の設定・サークルの設定 ===== */
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* スマホでは、詳しい画面を下から出す */
+@media (max-width:760px){
+  .backdrop{place-items:end stretch;padding:0}
+  .modal{width:100%;max-width:none;max-height:92vh;border-radius:22px 22px 0 0;padding:26px 16px calc(20px + env(safe-area-inset-bottom,0px));animation:sheetup .22s ease-out}
+  .modal::before{content:'';position:absolute;top:8px;left:50%;width:44px;height:5px;border-radius:99px;background:var(--line);transform:translateX(-50%)}
+}
+@keyframes sheetup{from{transform:translateY(40px);opacity:.6}}
+
+.ev-title{display:flex;gap:10px;align-items:baseline}
+.ev-info{display:grid;gap:8px;background:var(--surface-2);border-radius:14px;padding:12px 14px}
+.ev-info>div{display:flex;gap:10px;align-items:baseline;font-size:15px}
+.ev-info .ic{width:22px;text-align:center;flex:none}
+.ev-info .small{font-size:13px}
+.aud-chip{display:inline-block;background:var(--accent-soft);color:var(--accent);font-weight:600;border-radius:99px;padding:2px 12px;font-size:13.5px}
+.rsvp button .mk{display:block;font-size:22px;line-height:1.1}
+.rsvp button{min-height:72px}
+.att{display:grid;gap:8px}
+.att-h b{font-size:15px}
+.att-faces{display:flex;flex-wrap:wrap;gap:10px}
+.att-faces .face{display:grid;justify-items:center;gap:2px;width:52px}
+.att-faces .face small{font-size:11.5px;color:var(--muted);max-width:52px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.att-faces .face.more{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--surface-2);font-size:12px;font-weight:700}
+.who-more summary{cursor:pointer;font-size:13.5px;color:var(--muted);padding:4px 0}
+.who-more .who-list{margin-top:6px}
+.add-cal{width:100%;justify-content:center;min-height:48px;border:2px solid var(--accent);color:var(--accent);font-weight:700;background:var(--surface)}
+
+.nset{display:grid;gap:12px}
+.nbox{display:grid;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+.nbox h3{font-size:16px;margin:0;color:var(--fg)}
+.nbox-h{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.nstate{display:flex;align-items:center;gap:10px;background:var(--surface-2);border-radius:12px;padding:12px 14px;font-size:16px}
+.nstate.on{background:var(--yes-soft);color:var(--yes)}
+.nstate .ic{font-size:22px}
+.nbox .btn.lg{width:100%}
+.nbox .switch{border-top:1px solid var(--line);padding-top:10px}
+.nbox .switch span small{display:block;font-size:12px;color:var(--muted);font-weight:400}
+.nhelp summary{cursor:pointer;font-weight:700;color:var(--accent);font-size:15px}
+.nhelp .steps{margin-top:8px}
+
+.settings-stack{display:grid;gap:16px;max-width:760px}
+.inv-exp{display:grid;gap:6px}
+.danger-zone{border-color:color-mix(in srgb,var(--danger) 40%,var(--line))}
+.danger-zone summary{cursor:pointer;font-weight:700;color:var(--danger);font-size:16px}
+.danger-zone[open] summary{margin-bottom:6px}

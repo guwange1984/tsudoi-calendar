@@ -142,7 +142,7 @@ export function CircleDangerZone({ circle }: { circle: Circle }) {
   async function leave() {
     const { error } = await supabase().from('circle_members').delete().match({ circle_id: circle.id, user_id: data.meId });
     if (error) return toast(errMsg(error));
-    go('my');
+    go('home');
     await reload();
     toast(`「${circle.name}」から抜けました`);
   }
@@ -152,14 +152,14 @@ export function CircleDangerZone({ circle }: { circle: Circle }) {
     const { error } = await supabase().from('circles').delete().eq('id', circle.id);
     setBusy(false);
     if (error) return toast(errMsg(error));
-    go('my');
+    go('home');
     await reload();
     toast(`サークル「${circle.name}」を削除しました`);
   }
 
   return (
-    <section className="panel" style={{ gridColumn: '1 / -1' }}>
-      <h2>サークルの操作</h2>
+    <details className="panel danger-zone">
+      <summary>{role === 'admin' ? '⚠️ 危険な操作（サークルを削除する）' : 'サークルを抜ける'}</summary>
       {role === 'admin' ? (
         <>
           <p className="muted" style={{ margin: 0, fontSize: 14 }}>
@@ -181,6 +181,6 @@ export function CircleDangerZone({ circle }: { circle: Circle }) {
           <div className="row"><ArmButton armedLabel="もう一度押すと抜ける" onConfirm={leave}>このサークルを抜ける</ArmButton></div>
         </>
       )}
-    </section>
+    </details>
   );
 }
