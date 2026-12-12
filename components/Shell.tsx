@@ -137,10 +137,13 @@ export function AnswerView({ circleId, onClear }: { circleId?: string; onClear?:
   const mine = new Set(myCircles(data).map(c => c.id).filter(id => !circleId || id === circleId));
   const only = circleId ? data.circles.find(c => c.id === circleId) : undefined;
   const done = data.polls.filter(x => mine.has(x.circle_id) && !votingClosed(x) && answered(data, x));
+  // 候補を募集中のお題（答えなくてもよいので、数字には入れない）
+  const recruiting = data.themes.filter(t => mine.has(t.circle_id) && phaseOf(t) === 'submit')
+    .sort((a, b) => a.submit_until.localeCompare(b.submit_until));
   return (
     <div className="answer">
       <section className="headrow"><div><h1>回答</h1><p className="muted">{only ? <>「{only.name}」の答えていないものだけを出しています。<button className="linkish" onClick={onClear}>すべてのサークルを見る</button></> : '答えていない予定や、みんなの都合を聞くものが、すべてのサークル分まとめて出ます。'}</p></div></section>
-      {p.total === 0 && <div className="panel"><p style={{ margin: 0 }}>🎉 いま答えていないものはありません。</p></div>}
+      {p.total === 0 && <div className="panel"><p style={{ margin: 0 }}>🎉 いま答えていないものはありません。{recruiting.length > 0 && '（下の「お題の候補を募集中」は、出したい人だけで大丈夫です）'}</p></div>}
       {p.polls.length > 0 && (
         <section className="ans-group">
           <h3 className="sh">💬 みんなの都合を聞く・投票<small>{p.polls.length}件</small></h3>
@@ -162,6 +165,26 @@ export function AnswerView({ circleId, onClear }: { circleId?: string; onClear?:
               <button key={t.id} className="ans-row" onClick={() => open(<ThemeModal id={t.id} />)}>
                 <span className="tx"><small><i className="dot" style={circleVar(c.color)} />{c.name}・お題募集</small><b>{t.title}</b></span>
                 <span className="btn sm primary">投票する</span>
+              </button>
+            );
+          })}
+        </section>
+      )}
+      {recruiting.length > 0 && (
+        <section className="ans-group optional">
+          <h3 className="sh">🎞 お題の候補を募集中<small className="opt">出したい人だけ</small></h3>
+          {recruiting.map(t => {
+            const c = data.circles.find(x => x.id === t.circle_id)!;
+            const n = data.themeEntries.filter(e => e.theme_id === t.id).length;
+            const minePut = data.themeEntries.some(e => e.theme_id === t.id && e.added_by === data.meId);
+            return (
+              <button key={t.id} className="ans-row" onClick={() => open(<ThemeModal id={t.id} />)}>
+                <span className="tx">
+                  <small><i className="dot" style={circleVar(c.color)} />{c.name}・候補 {n}本・締め切り {fmtDT(new Date(t.submit_until))}</small>
+                  <b>{t.title}</b>
+                  {minePut && <small className="part">✓ あなたも候補を出しています</small>}
+                </span>
+                <span className="btn sm">候補を見る・出す</span>
               </button>
             );
           })}
