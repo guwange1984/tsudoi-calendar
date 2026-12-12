@@ -21,8 +21,9 @@ export default function InvitePage({ code }: { code: string }) {
 
   useEffect(() => {
     if (!userId || !info) return;
-    supabase().from('circle_members').select('user_id').eq('circle_id', info.circle_id).eq('user_id', userId).maybeSingle()
-      .then(({ data }) => setIsMember(!!data));
+    // ゲストは、普通の招待リンクから入り直すとメンバーになれる
+    supabase().from('circle_members').select('role').eq('circle_id', info.circle_id).eq('user_id', userId).maybeSingle()
+      .then(({ data }) => setIsMember(!!data && (data as { role: string }).role !== 'guest'));
   }, [userId, info]);
 
   function openCircle(cid: string) {

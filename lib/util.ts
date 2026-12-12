@@ -48,6 +48,13 @@ export function feePer(data: Data, e: EventRow): number | null {
 export function roleIn(data: Data, circleId: string, userId = data.meId) {
   return data.members.find(m => m.circle_id === circleId && m.user_id === userId)?.role;
 }
+/** 自分がゲストとして入っているサークルか（ゲストは答えるだけで、作れない） */
+export function isGuestIn(data: Data, circleId: string) { return roleIn(data, circleId) === 'guest'; }
+/** グループだけに招待するリンク */
+export function groupInviteLink(code: string) {
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  return `${origin}/g/${code}`;
+}
 export function canManage(data: Data, x: { circle_id: string; created_by: string | null }) {
   return x.created_by === data.meId || roleIn(data, x.circle_id) === 'admin';
 }
@@ -198,7 +205,8 @@ import type { Audience } from './types';
 export const AUDIENCE_ALL: Audience = { all: true, users: [], groups: [] };
 /** 見せる相手全員（サークル全員なら全メンバー） */
 export function audienceUsers(data: Data, kind: 'poll' | 'event', x: { id: string; circle_id: string; audience_all: boolean }) {
-  if (x.audience_all) return data.members.filter(m => m.circle_id === x.circle_id).map(m => m.user_id);
+  // 「サークルのみんな」にゲストは入らない
+  if (x.audience_all) return data.members.filter(m => m.circle_id === x.circle_id && m.role !== 'guest').map(m => m.user_id);
   return data.audiences[`${kind}:${x.id}`] || [];
 }
 /** 保存されている見せる相手の指定 */

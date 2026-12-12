@@ -53,7 +53,8 @@ export function MembersTab({ circle }: { circle: Circle }) {
 
   return (
     <div className="settings-stack">
-        <section className="panel">
+        {role === 'guest' && <div className="note" style={{ margin: 0 }}>あなたは<b>ゲスト</b>として参加しています。見えるのは、あなたのグループ向けの予定・日程調整だけです。</div>}
+        {role !== 'guest' && <section className="panel">
           <h2>👤＋ メンバーを招待する</h2>
           {role === 'admin' && secret ? (
             <>
@@ -95,8 +96,8 @@ export function MembersTab({ circle }: { circle: Circle }) {
               </details>
             </>
           ) : role === 'admin' ? <p className="muted">読み込み中…</p>
-            : <p className="muted" style={{ margin: 0 }}>新しい人を招待したいときは、管理者に招待リンクをもらってください。</p>}
-        </section>
+            : <p className="muted" style={{ margin: 0 }}>新しい人を招待したいときは、管理者に招待リンクをもらってください。グループの人だけを誘いたいときは、下のグループの「🔗 このグループだけに招待」が使えます（グループを作った人と管理者）。</p>}
+        </section>}
       <section className="panel">
         <h2>👥 メンバー（{members.length}人）</h2>
         <div>
@@ -106,8 +107,8 @@ export function MembersTab({ circle }: { circle: Circle }) {
               <div className="mem" key={m.user_id}>
                 <Avatar p={data.profiles[m.user_id]} />
                 <span className="nm">{nameOf(data, m.user_id)}{m.user_id === data.meId && <span className="muted">（あなた）</span>}</span>
-                <span className={`role ${m.role}`}>{m.role === 'admin' ? '管理者' : 'メンバー'}</span>
-                {adm && <button className="btn sm ghost" onClick={() => rpc('set_member_role', { p_circle: circle.id, p_user: m.user_id, p_role: m.role === 'admin' ? 'member' : 'admin' }, '役割を変えました')}>{m.role === 'admin' ? 'メンバーにする' : '管理者にする'}</button>}
+                <span className={`role ${m.role}`}>{m.role === 'admin' ? '管理者' : m.role === 'guest' ? 'ゲスト' : 'メンバー'}</span>
+                {adm && m.role !== 'guest' && <button className="btn sm ghost" onClick={() => rpc('set_member_role', { p_circle: circle.id, p_user: m.user_id, p_role: m.role === 'admin' ? 'member' : 'admin' }, '役割を変えました')}>{m.role === 'admin' ? 'メンバーにする' : '管理者にする'}</button>}
                 {adm && m.role !== 'admin' && <ArmButton armedLabel="もう一度押すと追放" onConfirm={() => rpc('kick_member', { p_circle: circle.id, p_user: m.user_id }, `${nameOf(data, m.user_id)}さんをサークルから追放しました`)}>追放</ArmButton>}
               </div>
             );

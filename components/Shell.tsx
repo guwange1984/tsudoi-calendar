@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import type { Data } from '@/lib/types';
-import { answerState, answered, busyOf, circleVar, clashes, errMsg, fmt, fmtDT, myCircles, myStatus, off, optionsOf, rsvpClosed, rsvpPending, tm, votingClosed, waitlist } from '@/lib/util';
+import { answerState, answered, isGuestIn, busyOf, circleVar, clashes, errMsg, fmt, fmtDT, myCircles, myStatus, off, optionsOf, rsvpClosed, rsvpPending, tm, votingClosed, waitlist } from '@/lib/util';
 import { supabase } from '@/lib/supabase/client';
 import { AnswerScreen } from './Answer';
 import { Avatar, useApp, type View } from './ctx';
@@ -49,7 +49,9 @@ export function TabBar({ view, onGo, onCreate, count }: { view: View; onGo: (v: 
 /* ---------- 「作る」を押したときの選択 ---------- */
 export function CreateSheet({ circleId }: { circleId?: string }) {
   const { data, open } = useApp();
-  const mine = myCircles(data);
+  // ゲストとして入っているサークルでは作れない
+  const mine = myCircles(data).filter(c => !isGuestIn(data, c.id));
+  const guestOnly = myCircles(data).length > 0 && mine.length === 0;
   const [cid, setCid] = useState(circleId && mine.some(c => c.id === circleId) ? circleId : mine[0]?.id || '');
   const c = mine.find(x => x.id === cid);
   const opt = (icon: string, title: string, sub: string, onClick: () => void, big = false) => (
@@ -65,7 +67,7 @@ export function CreateSheet({ circleId }: { circleId?: string }) {
           <select value={cid} onChange={e => setCid(e.target.value)}>{mine.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
         </label>
       )}
-      {mine.length === 0 && <p className="note" style={{ margin: 0 }}>まだサークルに入っていません。「その他」→「サークルを追加」から参加・作成できます。</p>}
+      {mine.length === 0 && <p className="note" style={{ margin: 0 }}>{guestOnly ? 'ゲストとして参加しているサークルでは、予定や日程調整は作れません（答えることはできます）。自分だけの予定は作れます。' : 'まだサークルに入っていません。右上の「…」→「サークルを追加」から参加・作成できます。'}</p>}
       {opt('📅', '日時が決まっている', '予定を作って、参加を聞きます', () => open(<EventForm circleId={cid} />), true)}
       {opt('💬', 'みんなの都合を聞く', '候補の日時から、行ける日を聞きます', () => open(<PollForm circleId={cid} initialKind="date" />), true)}
       <div className="sheet-more">

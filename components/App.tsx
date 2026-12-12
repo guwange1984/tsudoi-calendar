@@ -304,18 +304,18 @@ function CircleView({ circle, ui, setUi, move, onCreate }: ViewProps & { circle:
           </select>
         </label>
         <div className="cmeta-row">
-          <p className="muted cmeta">メンバー{data.members.filter(m => m.circle_id === circle.id).length}人・あなたは{role === 'admin' ? '管理者' : 'メンバー'}です</p>
-          <button className="btn sm ghost" onClick={() => setUi(u => ({ ...u, view: 'settings', tab: 'mem' }))}>⚙ {role === 'admin' ? 'サークルの設定' : 'メンバー・招待'}</button>
+          <p className="muted cmeta">{role === 'guest' ? 'あなたはゲストです（グループ向けの予定だけが見えます）' : <>メンバー{data.members.filter(m => m.circle_id === circle.id && m.role !== 'guest').length}人{data.members.some(m => m.circle_id === circle.id && m.role === 'guest') ? `・ゲスト${data.members.filter(m => m.circle_id === circle.id && m.role === 'guest').length}人` : ''}・あなたは{role === 'admin' ? '管理者' : 'メンバー'}です</>}</p>
+          <button className="btn sm ghost" onClick={() => setUi(u => ({ ...u, view: 'settings', tab: 'mem' }))}>⚙ {role === 'admin' ? 'サークルの設定' : role === 'guest' ? 'メンバー' : 'メンバー・招待'}</button>
         </div>
         <div className="cc-actions">
-          <button className="btn primary" onClick={() => onCreate(circle.id)}>＋ このサークルで予定を作る</button>
+          {role !== 'guest' && <button className="btn primary" onClick={() => onCreate(circle.id)}>＋ このサークルで予定を作る</button>}
           <button className="btn" onClick={() => setUi(u => ({ ...u, view: 'answer', answerCircle: circle.id }))}>💬 このサークルの回答（{pendingItems(data, circle.id).total}件）</button>
         </div>
       </section>
       <div className="tabs" role="tablist">
         <button className={tab === 'cal' ? 'on' : ''} onClick={() => setTab('cal')}>カレンダー</button>
         <button className={tab === 'poll' ? 'on' : ''} onClick={() => setTab('poll')}>みんなの都合を聞く{unans > 0 && <span className="count">{unans}</span>}</button>
-        {circle.use_cards && <button className={tab === 'card' ? 'on' : ''} onClick={() => setTab('card')}>🎬 推しカード{themesToVote(data, circle.id) > 0 && <span className="count">{themesToVote(data, circle.id)}</span>}</button>}
+        {circle.use_cards && role !== 'guest' && <button className={tab === 'card' ? 'on' : ''} onClick={() => setTab('card')}>🎬 推しカード{themesToVote(data, circle.id) > 0 && <span className="count">{themesToVote(data, circle.id)}</span>}</button>}
       </div>
       {tab === 'poll' && (
         <div className="seg" role="radiogroup" aria-label="表示">
@@ -459,13 +459,15 @@ function SettingsView({ circle, tab, setTab, onBack }: { circle: Circle; tab: 'm
   return (
     <>
       <section className="headrow">
-        <div><button className="btn sm ghost back" onClick={onBack}>‹ みんなの予定</button><h1>{admin ? 'サークルの設定' : 'メンバー・招待'}</h1><p className="muted">「{circle.name}」の設定です</p></div>
+        <div><button className="btn sm ghost back" onClick={onBack}>‹ みんなの予定</button><h1>{admin ? 'サークルの設定' : roleIn(data, circle.id) === 'guest' ? 'メンバー' : 'メンバー・招待'}</h1><p className="muted">「{circle.name}」の設定です</p></div>
       </section>
-      <div className="seg" role="radiogroup" aria-label="設定の種類">
-        <label><input type="radio" name="st" checked={tab === 'mem'} onChange={() => setTab('mem')} /><span>メンバー・招待</span></label>
-        <label><input type="radio" name="st" checked={tab === 'news'} onChange={() => setTab('news')} /><span>Discordお知らせ</span></label>
-      </div>
-      {tab === 'news' ? <NotifyTab circle={circle} /> : <MembersTab circle={circle} />}
+      {roleIn(data, circle.id) !== 'guest' && (
+        <div className="seg" role="radiogroup" aria-label="設定の種類">
+          <label><input type="radio" name="st" checked={tab === 'mem'} onChange={() => setTab('mem')} /><span>メンバー・招待</span></label>
+          <label><input type="radio" name="st" checked={tab === 'news'} onChange={() => setTab('news')} /><span>Discordお知らせ</span></label>
+        </div>
+      )}
+      {tab === 'news' && roleIn(data, circle.id) !== 'guest' ? <NotifyTab circle={circle} /> : <MembersTab circle={circle} />}
     </>
   );
 }

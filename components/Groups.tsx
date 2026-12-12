@@ -1,13 +1,15 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import type { Circle, Group } from '@/lib/types';
-import { errMsg, nameOf } from '@/lib/util';
-import { ArmButton, Avatar, useApp } from './ctx';
+import { errMsg, groupInviteLink, nameOf, roleIn } from '@/lib/util';
+import { ArmButton, Avatar, copyText, useApp } from './ctx';
 
 /** グループ一覧（見られるものだけ）と、作成・編集・削除・抜ける */
 export function GroupsPanel({ circle }: { circle: Circle }) {
   const { data, reload, toast, open } = useApp();
+  const guest = roleIn(data, circle.id) === 'guest';
+  const admin = roleIn(data, circle.id) === 'admin';
   const groups = data.groups.filter(g => g.circle_id === circle.id);
   const membersOf = (g: Group) => data.groupMembers.filter(m => m.group_id === g.id).map(m => m.user_id);
 
@@ -28,7 +30,7 @@ export function GroupsPanel({ circle }: { circle: Circle }) {
     <section className="panel" style={{ gridColumn: '1 / -1' }}>
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <h2>グループ</h2>
-        <button className="btn sm primary" onClick={() => open(<GroupForm circleId={circle.id} />)}>＋ グループを作る</button>
+        {!guest && <button className="btn sm primary" onClick={() => open(<GroupForm circleId={circle.id} />)}>＋ グループを作る</button>}
       </div>
       <p className="muted" style={{ margin: 0, fontSize: 14 }}>日程調整や予定を「この人たちにだけ」見せたいときに使います。非公開のグループは、作った人とメンバーだけが見られます。公開のグループは、サークルの誰でも見せる相手に選べます。</p>
       <div>
@@ -42,11 +44,12 @@ export function GroupsPanel({ circle }: { circle: Circle }) {
                 <span className={`role ${g.is_public ? 'admin' : ''}`}>{g.is_public ? '公開' : '非公開'}</span>
                 <span className="muted" style={{ fontSize: 12 }}>作成：{nameOf(data, g.owner_id)}</span>
                 <span style={{ flex: 1 }} />
+                {(mine || admin) && !guest && <button className="btn sm" onClick={() => open(<GroupInvite groupId={g.id} />)}>🔗 このグループだけに招待</button>}
                 {mine && <button className="btn sm" onClick={() => open(<GroupForm circleId={circle.id} edit={g} />)}>編集</button>}
                 {mine && <ArmButton onConfirm={() => remove(g)}>削除</ArmButton>}
                 {!mine && ms.includes(data.meId) && <ArmButton className="btn sm ghost" armedLabel="もう一度押すと抜ける" onConfirm={() => leave(g)}>抜ける</ArmButton>}
               </div>
-              <div className="gm">{ms.length ? ms.map(u => nameOf(data, u)).join('、') : 'メンバーはまだいません'}（{ms.length}人）</div>
+              <div className="gm">{ms.length ? ms.map(u => nameOf(data, u) + (roleIn(data, circle.id, u) === 'guest' ? '（ゲスト）' : '')).join('、') : 'メンバーはまだいません'}（{ms.length}人）</div>
             </div>
           );
         }) : <div className="empty">まだグループはありません。</div>}
@@ -182,5 +185,48 @@ export function CircleDangerZone({ circle }: { circle: Circle }) {
         </>
       )}
     </details>
+  );
+}
+
+/* ---------- グループだけに招待するリンク ---------- */
+export function GroupInvite({ groupId }: { groupId: string }) {
+  const { data, toast } = useApp();
+  const g = data.groups.find(x => x.id === groupId)!;
+  const c = data.circles.find(x => x.id === g.circle_id)!;
+  const [code, setCode] = useState<string | null>(null);
+  const [err, setErr] = useState('');
+  async function load(regen = false) {
+    const { data: v, error } = await supabase().rpc('group_invite_code', { p_group: groupId, p_regen: regen });
+    if (error) return setErr(errMsg(error));
+    setCode(v as string);
+    if (regen) toast('新しい招待リンクを作りました。前のリンクは使えなくなりました');
+  }
+  useEffect(() => { load(); }, [groupId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const link = code ? groupInviteLink(code) : '';
+  const msg = `📅「${c.name}」の「${g.name}」の予定に招待します！\n下のリンクを押して、Discordでログインするだけで参加できます（「${g.name}」向けの予定だけが見えます）。\n${link}`;
+  return (
+    <div className="sheet">
+      <div className="mh"><h2>「{g.name}」だけに招待</h2><span className="muted">{c.name}</span></div>
+      <div className="note" style={{ fontSize: 14 }}>
+        このリンクから入った人は<b>ゲスト</b>になります。
+        <ul style={{ margin: '6px 0 0', paddingLeft: '1.2em' }}>
+          <li>見えるのは「{g.name}」（または本人）向けの予定・日程調整だけ。「サークルのみんな」向けのものは見えません</li>
+          <li>見える名前は「{g.name}」の人だけ</li>
+          <li>答えるだけで、予定や日程調整は作れません</li>
+        </ul>
+      </div>
+      {err && <div className="warn">{err}</div>}
+      {code ? (
+        <>
+          <div className="dmsg"><div className="dt" style={{ whiteSpace: 'pre-wrap' }}>{msg}</div></div>
+          <div className="row">
+            <button className="btn primary" onClick={() => copyText(msg, toast, '案内文をコピーしました。誘いたい人に送ってください')}>案内文をコピー</button>
+            <button className="btn" onClick={() => copyText(link, toast, '招待リンクをコピーしました')}>リンクだけコピー</button>
+          </div>
+          <ArmButton className="btn sm ghost" armedLabel="もう一度押すと作り直す" onConfirm={() => load(true)}>リンクを作り直す（前のリンクは使えなくなります）</ArmButton>
+        </>
+      ) : !err && <p className="muted">リンクを作っています…</p>}
+      <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>すでにサークルのメンバーの人がこのリンクを押すと、「{g.name}」に加わるだけです（メンバーのまま）。</p>
+    </div>
   );
 }

@@ -1,4 +1,4 @@
-export type Role = 'admin' | 'member';
+export type Role = 'admin' | 'member' | 'guest';
 export type Status = 'yes' | 'maybe' | 'no' | 'wait';
 
 export type Profile = { id: string; display_name: string; avatar_url: string | null };
