@@ -938,5 +938,5 @@ table.matrix td.best.vo{background:var(--yes-soft)}
 .danger-zone{border-color:color-mix(in srgb,var(--danger) 40%,var(--line))}
 .danger-zone summary{cursor:pointer;font-weight:700;color:var(--danger);font-size:16px}
 .danger-zone[open] summary{margin-bottom:6px}
-.answer .sh small.opt{flex:none;color:var(--muted);font-weight:500;border:1px solid var(--line);border-radius:99px;padding:0 8px;font-size:12px}
+.answer .sh small.opt-tag{flex:none;color:var(--muted);font-weight:500;border:1px solid var(--line);border-radius:99px;padding:0 8px;font-size:12px}
 .ans-group.optional .ans-row{background:color-mix(in srgb,var(--surface-2) 50%,var(--surface))}

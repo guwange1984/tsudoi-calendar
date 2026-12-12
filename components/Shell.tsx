@@ -172,7 +172,7 @@ export function AnswerView({ circleId, onClear }: { circleId?: string; onClear?:
       )}
       {recruiting.length > 0 && (
         <section className="ans-group optional">
-          <h3 className="sh">🎞 お題の候補を募集中<small className="opt">出したい人だけ</small></h3>
+          <h3 className="sh">🎞 お題の候補を募集中<small className="opt-tag">出したい人だけ</small></h3>
           {recruiting.map(t => {
             const c = data.circles.find(x => x.id === t.circle_id)!;
             const n = data.themeEntries.filter(e => e.theme_id === t.id).length;
