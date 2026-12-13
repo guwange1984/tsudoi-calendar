@@ -28,7 +28,7 @@ export function PollCard({ id, showCircle, inModal }: { id: string; showCircle?:
   const { data, reload, toast, open, close, go } = useApp();
   const p = data.polls.find(x => x.id === id);
   const [busy, setBusy] = useState(false);
-  if (!p) return <p className="muted">この日程調整・投票は削除されたか、見られなくなりました。</p>;
+  if (!p) return <p className="muted">この都合を聞く・投票は削除されたか、見られなくなりました。</p>;
   const c = data.circles.find(x => x.id === p.circle_id)!;
   const opts = optionsOf(data, p.id);
   const votes = data.votes.filter(v => v.poll_id === p.id);
@@ -60,7 +60,7 @@ export function PollCard({ id, showCircle, inModal }: { id: string; showCircle?:
   }
 
 
-  const kindLabel = p.kind === 'choice' ? (p.multi ? '投票（複数選択）' : '投票') : '日程調整';
+  const kindLabel = p.kind === 'choice' ? (p.multi ? '投票（複数選択）' : '投票') : '都合を聞く';
   const head = (state: React.ReactNode, showDeadline = true) => (
     <>
       <header>
@@ -88,7 +88,7 @@ export function PollCard({ id, showCircle, inModal }: { id: string; showCircle?:
           {p.decided_event_id && !myStatus(data, p.decided_event_id) && data.events.some(e => e.id === p.decided_event_id) && (
             <div className="warn" style={{ background: 'var(--maybe-soft)', color: 'var(--fg)' }}>
               {op?.slot && myAvail(data, op.date!, op.slot)
-                ? 'この枠の空きは、ほかの日程調整で答えたものだったので、出欠は自動で入っていません。参加するなら、出欠を回答してください。'
+                ? 'この枠の空きは、ほかの「都合を聞く」で答えたものだったので、出欠は自動で入っていません。参加するなら、出欠を回答してください。'
                 : 'あなたの出欠はまだです。参加するかどうか回答してください。'}
               <div style={{ marginTop: 8 }}><button className="btn sm primary" onClick={() => open(<EventModal id={p.decided_event_id!} />)}>出欠を回答する</button></div>
             </div>
@@ -108,11 +108,11 @@ export function PollCard({ id, showCircle, inModal }: { id: string; showCircle?:
         <PollResults p={p} onOverlay={() => { close(); go('week'); }} />
         <p className="muted" style={{ margin: 0, fontSize: 12 }}>表の日付を押すと、その候補の回答が名前つきで開きます。空欄はまだ答えていない人です。</p>
         <div className="pfoot">
-          <span className="muted">作成：{nameOf(data, p.created_by)}{mgr && '。「この日に決定」で予定が作られ、この日程調整で○と答えた人は「参加」、△の人は「未定」として入ります。見せる相手もそのまま引き継ぎます。'}</span>
+          <span className="muted">作成：{nameOf(data, p.created_by)}{mgr && '。「この日に決定」で予定が作られ、この「都合を聞く」で○と答えた人は「参加」、△の人は「未定」として入ります。見せる相手もそのまま引き継ぎます。'}</span>
           {mgr && (
             <span className="row">
               <button className="btn sm" onClick={() => open(<PollInfoForm pollId={p.id} />)}>概要を直す</button>
-              {!closed && <button className="btn sm" onClick={() => open(<PollAudienceForm pollId={p.id} />)}>調整相手を変える</button>}
+              {!closed && <button className="btn sm" onClick={() => open(<PollAudienceForm pollId={p.id} />)}>だれに聞くかを変える</button>}
               {!closed && <button className="btn sm" onClick={() => open(<CandidatesForm pollId={p.id} />)}>候補を直す</button>}
               <ArmButton onConfirm={remove}>削除</ArmButton>
             </span>
@@ -216,7 +216,7 @@ export function PollForm({ circleId, onCreated, initialKind = 'date' }: { circle
     close();
     await reload();
     onCreated?.();
-    toast(kind === 'date' ? '日程調整を作成しました' : '投票を作成しました');
+    toast(kind === 'date' ? '「みんなの都合を聞く」を作りました' : '投票を作成しました');
   }
 
   return (
@@ -226,7 +226,7 @@ export function PollForm({ circleId, onCreated, initialKind = 'date' }: { circle
         <label><input type="radio" name="pk" checked={kind === 'date'} onChange={() => setKind('date')} /><span>都合を聞く</span></label>
         <label><input type="radio" name="pk" checked={kind === 'choice'} onChange={() => setKind('choice')} /><span>投票</span></label>
       </div>
-      <label>タイトル<input type="text" id="pl-title" required maxLength={40} autoFocus value={title} onChange={e => setTitle(e.target.value)} placeholder={kind === 'date' ? '例：新年会の日程調整' : '例：今夜の夕飯は？'} /></label>
+      <label>タイトル<input type="text" id="pl-title" required maxLength={40} autoFocus value={title} onChange={e => setTitle(e.target.value)} placeholder={kind === 'date' ? '例：新年会はいつがいい？' : '例：今夜の夕飯は？'} /></label>
       <label>説明（任意）<textarea id="pl-desc" maxLength={1000} rows={4} value={desc} onChange={e => setDesc(e.target.value)} placeholder="場所の予定など" /></label>
       {kind === 'date' ? (
         <div className="sec"><h3>📅 いつがいい？（候補を選んでね）</h3>
@@ -247,7 +247,7 @@ export function PollForm({ circleId, onCreated, initialKind = 'date' }: { circle
           <label className="check"><input type="checkbox" checked={multi} onChange={e => setMulti(e.target.checked)} />いくつでも選べるようにする</label>
         </div>
       )}
-      <AudiencePicker data={data} circleId={circleId} value={aud} onChange={setAud} what={kind === 'date' ? '日程調整' : '投票'} title="👥 だれに聞く？" />
+      <AudiencePicker data={data} circleId={circleId} value={aud} onChange={setAud} what={kind === 'date' ? '「都合を聞く」' : '投票'} title="👥 だれに聞く？" />
       <div className="sec"><h3>⏰ 回答の締め切り（任意）</h3>
         <div className="g2">
           <label>日付<input type="date" id="pl-dl-date" value={dlDate} onChange={e => setDlDate(e.target.value)} /></label>

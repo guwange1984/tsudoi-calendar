@@ -141,7 +141,7 @@ export default function WeekBoard({ circleId, embedded }: { circleId?: string; e
     <>
       {!embedded && (
         <section className="headrow">
-          <div><h1>週で調整</h1><p className="muted">日程調整を1週間のカレンダーの上で進めます。ほかの予定を重ねて、かぶりも確かめられます。</p></div>
+          <div><h1>カレンダーで重ねて見る</h1><p className="muted">「みんなの都合を聞く」を1週間のカレンダーの上で進めます。ほかの予定を重ねて、かぶりも確かめられます。</p></div>
         </section>
       )}
       <div className="wb">
@@ -149,7 +149,7 @@ export default function WeekBoard({ circleId, embedded }: { circleId?: string; e
           <section className="panel wb-panel wb-listpanel" id="wb-listpanel">
             <div className="wb-band" style={{ ['--bd' as string]: 'var(--c2)' }}>① イベント一覧<small>名前を押すとメインに、「重ねる」でサブとして表示</small></div>
             <div className="wb-list">
-              <div className="cap">日程調整中</div>
+              <div className="cap">都合を聞いているもの</div>
               {polls.length ? polls.map(p => {
                 const k = `poll:${p.id}`;
                 const c = circleOf(p.circle_id);
@@ -161,7 +161,7 @@ export default function WeekBoard({ circleId, embedded }: { circleId?: string; e
                     {mainKey !== k && <label className="check wb-sub"><input type="checkbox" checked={subs.includes(k)} onChange={() => toggleSub(k)} />重ねる</label>}
                   </div>
                 );
-              }) : <div className="empty">時間帯つきの日程調整はまだありません。</div>}
+              }) : <div className="empty">「都合を聞く」はまだありません。</div>}
               <div className="cap" style={{ marginTop: 8 }}>決まった予定</div>
               {events.length ? events.slice(0, 30).map(e => {
                 const k = `event:${e.id}`;
@@ -199,7 +199,7 @@ export default function WeekBoard({ circleId, embedded }: { circleId?: string; e
                 {canManage(data, mainPoll) && !votingClosed(mainPoll) && (
                   <div className="row">
                     <button className="btn sm" onClick={() => open(<PollInfoForm pollId={mainPoll.id} />)}>概要を直す</button>
-                    <button className="btn sm" onClick={() => open(<PollAudienceForm pollId={mainPoll.id} />)}>調整相手を変える</button>
+                    <button className="btn sm" onClick={() => open(<PollAudienceForm pollId={mainPoll.id} />)}>だれに聞くかを変える</button>
                     <button className="btn sm" onClick={() => open(<CandidatesForm pollId={mainPoll.id} />)}>候補を直す</button>
                   </div>
                 )}
@@ -211,13 +211,13 @@ export default function WeekBoard({ circleId, embedded }: { circleId?: string; e
                 <div className="audline">参加予定：<b>{responsesOf(data, mainEvent.id).filter(r => r.status === 'yes').map(r => nameOf(data, r.user_id)).join('、') || 'まだいません'}</b></div>
                 <div className="row"><button className="btn sm" onClick={() => open(<EventModal id={mainEvent.id} />)}>予定の詳細を開く</button></div>
               </div>
-            ) : <div className="empty">一覧から日程調整か予定を選んでください。</div>}
+            ) : <div className="empty">一覧から「都合を聞く」か予定を選んでください。</div>}
           </section>
         </div>
 
         <div className="wb-main">
           <section className="panel wb-panel">
-            <div className="wb-band" style={{ ['--bd' as string]: 'var(--c1)' }}>③ カレンダー<small>あなたの予定と、メインの日程調整での回答が入ります</small></div>
+            <div className="wb-band" style={{ ['--bd' as string]: 'var(--c1)' }}>③ カレンダー<small>あなたの予定と、メインの「都合を聞く」での回答が入ります</small></div>
             <div className="calnav">
               <button className="btn sm" onClick={() => setStart(addDays(start, -7))} aria-label="前の週">‹ 前の週</button>
               <h2 style={{ minWidth: 0, fontSize: 16 }}>{fmt(days[0])} 〜 {fmt(days[6])}</h2>
@@ -277,7 +277,7 @@ export default function WeekBoard({ circleId, embedded }: { circleId?: string; e
               {mainEvent && isMain && <span className="wb-tag" style={{ ['--tc' as string]: 'var(--accent)' }}>{slot === 0 ? `${hm(mainEvent.start_time)} ` : ''}{mainEvent.title}</span>}
               {subsHere.map(s => <span key={s.k} className="wb-tag" style={{ ['--tc' as string]: s.color }}>{s.isPoll ? '候補：' : ''}{s.title}</span>)}
               {busyHere.map((b, i) => <span key={i} className="wb-busy" title={`${b.time} ${b.title}`}>{slot === 0 ? `${b.time} ` : ''}{b.title}</span>)}
-              {draft && <span className="wb-av draft" title="ほかの日程調整での回答（あなただけに見える下書き）"><span className="wfull">下書き</span><span className="wshort">下</span>{MARK[draft]}</span>}
+              {draft && <span className="wb-av draft" title="ほかの「都合を聞く」での回答（あなただけに見える下書き）"><span className="wfull">下書き</span><span className="wshort">下</span>{MARK[draft]}</span>}
               {avail.map(a => (
                 <span key={a.user_id} className={`wb-av v${a.value}`}>
                   {atSub.has(a.user_id) && '⚠'}<span className="wfull">{a.user_id === data.meId ? 'あなた' : firstName(nameOf(data, a.user_id))}</span><span className="wshort">{(a.user_id === data.meId ? 'あなた' : nameOf(data, a.user_id)).slice(0, 1)}</span>{MARK[a.value]}
@@ -318,7 +318,7 @@ export default function WeekBoard({ circleId, embedded }: { circleId?: string; e
         {mainPoll && canManage(data, mainPoll) && !votingClosed(mainPoll) && sel.slot > 0 && (
           <div className="row"><button className="btn sm" onClick={() => addCandidate(mainPoll, sel)}>この枠を「{mainPoll.title}」の候補に足す</button></div>
         )}
-        {!mainPoll && <p className="muted" style={{ margin: 0, fontSize: 13 }}>一覧で日程調整をメインにすると、ここで回答や決定ができます。</p>}
+        {!mainPoll && <p className="muted" style={{ margin: 0, fontSize: 13 }}>一覧で「都合を聞く」をメインにすると、ここで回答や決定ができます。</p>}
         {mainPoll && !mainOpt && <p className="muted" style={{ margin: 0, fontSize: 13 }}>このマスは「{mainPoll.title}」の候補ではありません。</p>}
       </div>
     );

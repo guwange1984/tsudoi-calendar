@@ -13,7 +13,7 @@ import { CandidateRow, candError, type Cand } from './Candidates';
 const MARK = { o: '○', t: '△', x: '×' } as const;
 type Val = 'o' | 't' | 'x';
 
-/** 日程調整の候補の行（時間帯つきの候補は「空き予定」で答える） */
+/** 都合を聞く候補の行（時間帯つきの候補は「空き予定」で答える） */
 export function DateRows({ p, onBusy }: { p: Poll; onBusy?: (b: boolean) => void }) {
   const { data, reload, toast, open, tour } = useApp();
   const [busy, setBusy] = useState(false);
@@ -34,7 +34,7 @@ export function DateRows({ p, onBusy }: { p: Poll; onBusy?: (b: boolean) => void
   const best = Math.max(0, ...counts.map(r => r.o));
   const mine = (o: PollOption): Val | undefined =>
     o.slot ? myAnswerHere(data, p.id, o.date!, o.slot) : (votes.find(v => v.option_id === o.id && v.user_id === data.meId)?.value as Val | undefined);
-  // ほかの日程調整で答えた同じ枠の回答（本人にだけ見える下書き）
+  // ほかの「都合を聞く」で答えた同じ枠の回答（本人にだけ見える下書き）
   const draft = (o: PollOption): Val | undefined => (o.slot ? myDraft(data, p.id, o.date!, o.slot) : undefined);
 
   async function answer(o: PollOption, v: Val) {
@@ -74,7 +74,7 @@ export function DateRows({ p, onBusy }: { p: Poll; onBusy?: (b: boolean) => void
             <div className="dinfo">
               <span className="dl">{w.label}</span>
               {cl.length > 0 && <div className="cw">⚠ {cl.map(b => b.title).join('、')}と重なります</div>}
-              {dr && <div className="carried-note">下書き：ほかの日程調整では「{MARK[dr]}」と答えています。押して確定するまで、ほかの人には見えません</div>}
+              {dr && <div className="carried-note">下書き：ほかの「都合を聞く」では「{MARK[dr]}」と答えています。押して確定するまで、ほかの人には見えません</div>}
             </div>
             <button type="button" className="dcnt linkish" aria-label="この枠の回答を見る" onClick={() => open(<SlotDetail pollId={p.id} optionId={o.id} />)}>
               <span>○<b>{counts[i].o}</b></span><span>△<b>{counts[i].t}</b></span><span>×<b>{counts[i].x}</b></span>
@@ -157,8 +157,8 @@ export function SlotDetail({ pollId, optionId }: { pollId: string; optionId: str
                 onClick={() => setVal(val === v ? '' : v)} aria-pressed={val === v}>{MARK[v]}</button>
             ))}
           </div>
-          {!a && dr && <div className="note">下書き：ほかの日程調整では「{MARK[dr]}」と答えています。「保存する」を押すと、この日程調整の回答になります。</div>}
-          <p className="muted" style={{ margin: 0, fontSize: 12 }}>回答は、この日程調整を見られる人に名前つきで見えます。ほかの日程調整の回答は変わりません。</p>
+          {!a && dr && <div className="note">下書き：ほかの「都合を聞く」では「{MARK[dr]}」と答えています。「保存する」を押すと、この「都合を聞く」の回答になります。</div>}
+          <p className="muted" style={{ margin: 0, fontSize: 12 }}>回答は、この「都合を聞く」を見られる人に名前つきで見えます。ほかの「都合を聞く」の回答は変わりません。</p>
           <div className="fa"><button type="button" className="btn primary" disabled={saving || closed || (!val && !a)} onClick={save}>{val ? '保存する' : '回答を消す'}</button></div>
         </section>
       )}
@@ -186,13 +186,13 @@ export function PollAudienceForm({ pollId }: { pollId: string }) {
     if (error) return setErr(errMsg(error));
     close();
     await reload();
-    toast('調整相手を変えました');
+    toast('だれに聞くかを変えました');
   }
   return (
     <form onSubmit={submit}>
-      <div className="mh"><span className="muted">{p.title}</span><h2>調整相手を変える</h2></div>
-      <AudiencePicker data={data} circleId={p.circle_id} value={aud} onChange={setAud} what="日程調整" />
-      <p className="muted" style={{ margin: 0, fontSize: 13 }}>外した人の回答は残りますが、その人からはこの日程調整が見えなくなります。サークル全員に広げても、すでにDiscordに流れなかったお知らせは送り直しません。</p>
+      <div className="mh"><span className="muted">{p.title}</span><h2>だれに聞くかを変える</h2></div>
+      <AudiencePicker data={data} circleId={p.circle_id} value={aud} onChange={setAud} what="「都合を聞く」" />
+      <p className="muted" style={{ margin: 0, fontSize: 13 }}>外した人の回答は残りますが、その人からはこの「都合を聞く」が見えなくなります。サークル全員に広げても、すでにDiscordに流れなかったお知らせは送り直しません。</p>
       <div className="err">{err}</div>
       <div className="fa"><button type="button" className="btn ghost" onClick={close}>キャンセル</button><button className="btn primary" disabled={saving}>保存する</button></div>
     </form>
@@ -259,7 +259,7 @@ export function AnswerMatrix({ p, best }: { p: Poll; best?: string }) {
   const cell = (o: PollOption, u: string): { v?: Val; carried: boolean } => {
     if (o.slot) {
       const v = pollAnswersAt(data, p.id, o.date!, o.slot, [u])[0]?.value;
-      // 自分の行だけ、ほかの日程調整での回答を下書きとして薄く出す（ほかの人には見えない）
+      // 自分の行だけ、ほかの「都合を聞く」での回答を下書きとして薄く出す（ほかの人には見えない）
       if (!v && u === data.meId) { const d = myDraft(data, p.id, o.date!, o.slot); return { v: d, carried: !!d }; }
       return { v, carried: false };
     }
@@ -300,7 +300,7 @@ export function AnswerMatrix({ p, best }: { p: Poll; best?: string }) {
           </tbody>
         </table>
       </div>
-      {anyCarried && <p className="muted" style={{ margin: 0, fontSize: 12 }}>「下書き」は、あなたがほかの日程調整で答えた内容です。あなたにだけ見えていて、数には入りません。押して確定すると、この日程調整の回答になります。</p>}
+      {anyCarried && <p className="muted" style={{ margin: 0, fontSize: 12 }}>「下書き」は、あなたがほかの「都合を聞く」で答えた内容です。あなたにだけ見えていて、数には入りません。押して確定すると、この「都合を聞く」の回答になります。</p>}
     </div>
   );
 }

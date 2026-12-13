@@ -8,7 +8,7 @@ import { AnswerMatrix } from './PollDate';
 
 type Count = { o: number; t: number; x: number };
 
-/** 候補ごとの ○△× の数（この日程調整での回答だけ。下書きは数えない） */
+/** 候補ごとの ○△× の数（この「都合を聞く」での回答だけ。下書きは数えない） */
 export function tallyOf(data: ReturnType<typeof useApp>['data'], p: Poll) {
   const people = audienceUsers(data, 'poll', p);
   const votes = data.votes.filter(v => v.poll_id === p.id);

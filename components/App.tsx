@@ -259,7 +259,7 @@ function pollCandidates(data: Data, polls: Data['polls'], withSub: boolean, open
   return out;
 }
 
-/** 候補ひとつごとの自分の回答：この日程調整で答えた／ほかの日程調整で答えた空き／未回答 */
+/** 候補ひとつごとの自分の回答：この「都合を聞く」で答えた／ほかの「都合を聞く」で答えた空き／未回答 */
 function candidateStatus(data: Data, pollId: string, o: Data['options'][number]) {
   const M = { o: '○', t: '△', x: '×', pick: '✓' } as const;
   if (!o.slot) {
@@ -291,7 +291,7 @@ function CircleView({ circle, ui, setUi, move, onCreate }: ViewProps & { circle:
   } else if (tab === 'poll') {
     const ps = [...cps].sort((a, b) => Number(votingClosed(a)) - Number(votingClosed(b)));
     body = <div className="polls">{ps.length ? ps.map(p => <PollCard key={p.id} id={p.id} />)
-      : <div className="panel"><p className="muted" style={{ margin: 0 }}>日程調整・投票はまだありません。「このサークルで予定を作る」→「みんなの都合を聞く」から作れます。</p></div>}</div>;
+      : <div className="panel"><p className="muted" style={{ margin: 0 }}>都合を聞く・投票はまだありません。「このサークルで予定を作る」→「みんなの都合を聞く」から作れます。</p></div>}</div>;
   } else body = circle.use_cards ? <CardsTab circle={circle} /> : <CircleMonth circle={circle} y={ui.y} m={ui.m} onMove={move} />;
 
   return (
@@ -376,7 +376,7 @@ function MyView({ ui, setUi, move }: ViewProps) {
           <div className="legend">
             <span><i style={{ background: 'var(--fg)' }} />自分の予定（非公開）</span>
             {mine.map(c => <span key={c.id}><i style={{ background: `var(--c${c.color % 6})` }} />{c.name}</span>)}
-            <span><i style={{ border: '1.5px dashed var(--muted)' }} />日程調整の候補日</span>
+            <span><i style={{ border: '1.5px dashed var(--muted)' }} />都合を聞く候補</span>
             <span><i className="cl" />時間が重なっている</span>
             <label className="check"><input type="checkbox" checked={ui.showMaybe} onChange={() => setUi(u => ({ ...u, showMaybe: !u.showMaybe }))} />「未定」「キャンセル待ち」も表示</label>
             <label className="check"><input type="checkbox" checked={ui.showPoll} onChange={() => setUi(u => ({ ...u, showPoll: !u.showPoll }))} />候補日を表示</label>

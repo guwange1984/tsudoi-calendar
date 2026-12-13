@@ -10,7 +10,7 @@ import { PersonalModal } from './Personal';
 
 type Kind = 'ev' | 'vc' | 'poll' | 'mine';
 type Row = { key: string; kind: Kind; date: string; start: string | null; end: string | null; title: string; badge?: string; onOpen: () => void };
-const KIND_LABEL: Record<Kind, string> = { ev: 'イベント', vc: 'ボイスチャット', poll: '日程調整の候補', mine: '自分の予定' };
+const KIND_LABEL: Record<Kind, string> = { ev: 'イベント', vc: 'ボイスチャット', poll: '都合を聞く候補', mine: '自分の予定' };
 const KIND_ICON: Record<Kind, string> = { ev: '🎬', vc: '🎧', poll: '💬', mine: '🔒' };
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
 
@@ -83,13 +83,13 @@ export function CircleMonth({ circle, y, m, onMove }: { circle: Circle; y: numbe
           })}
         </div>
         <div className="dc-legend">
-          <span><i className="k-ev" />イベント</span><span><i className="k-vc" />ボイスチャット</span><span><i className="k-poll" />日程調整の候補</span>
+          <span><i className="k-ev" />イベント</span><span><i className="k-vc" />ボイスチャット</span><span><i className="k-poll" />都合を聞く候補</span>
           {withMine && <span><i className="k-mine" />自分の予定</span>}
         </div>
         <div className="chips" role="radiogroup" aria-label="種類で絞る">
           {(['all', 'ev', 'vc', 'poll'] as const).map(k => (
             <button key={k} type="button" role="radio" aria-checked={filter === k} className={`chip2 ${filter === k ? 'on' : ''}`} onClick={() => setFilter(k)}>
-              {k === 'all' ? 'すべて' : k === 'poll' ? '日程調整' : KIND_LABEL[k]}
+              {k === 'all' ? 'すべて' : k === 'poll' ? '都合を聞く' : KIND_LABEL[k]}
             </button>
           ))}
         </div>

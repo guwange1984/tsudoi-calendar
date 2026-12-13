@@ -106,7 +106,7 @@ const TIMINGS: [keyof ReminderPrefs, string, string][] = [
   ['day_before', '前日の夜8時', '予定の前日の20:00に知らせる'],
   ['day_of', '当日の朝8時', '予定の当日の8:00に知らせる'],
   ['hour_before', '始まる1時間前', '予定の1時間前に知らせる'],
-  ['poll_deadline', '回答の締め切り前', '答えきっていない日程調整・投票の、締め切りの24時間前'],
+  ['poll_deadline', '回答の締め切り前', '答えきっていない都合を聞く・投票の、締め切りの24時間前'],
 ];
 
 export function NotifySettings() {

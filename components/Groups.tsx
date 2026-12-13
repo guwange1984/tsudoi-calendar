@@ -32,7 +32,7 @@ export function GroupsPanel({ circle }: { circle: Circle }) {
         <h2>グループ</h2>
         {!guest && <button className="btn sm primary" onClick={() => open(<GroupForm circleId={circle.id} />)}>＋ グループを作る</button>}
       </div>
-      <p className="muted" style={{ margin: 0, fontSize: 14 }}>日程調整や予定を「この人たちにだけ」見せたいときに使います。非公開のグループは、作った人とメンバーだけが見られます。公開のグループは、サークルの誰でも見せる相手に選べます。</p>
+      <p className="muted" style={{ margin: 0, fontSize: 14 }}>「都合を聞く」や予定を「この人たちにだけ」見せたいときに使います。非公開のグループは、作った人とメンバーだけが見られます。公開のグループは、サークルの誰でも見せる相手に選べます。</p>
       <div>
         {groups.length ? groups.map(g => {
           const ms = membersOf(g);
@@ -166,7 +166,7 @@ export function CircleDangerZone({ circle }: { circle: Circle }) {
       {role === 'admin' ? (
         <>
           <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-            サークルを削除すると、予定・日程調整・投票・出欠・グループ・お知らせの記録がすべて消え、元に戻せません。メンバー全員が見られなくなります。
+            サークルを削除すると、予定・都合を聞く・投票・出欠・グループ・お知らせの記録がすべて消え、元に戻せません。メンバー全員が見られなくなります。
           </p>
           <label>確認のため、サークル名「{circle.name}」を入力してください
             <input type="text" value={typed} onChange={e => setTyped(e.target.value)} placeholder={circle.name} autoComplete="off" />
@@ -180,7 +180,7 @@ export function CircleDangerZone({ circle }: { circle: Circle }) {
         </>
       ) : (
         <>
-          <p className="muted" style={{ margin: 0, fontSize: 14 }}>サークルを抜けると、このサークルの予定や日程調整が見られなくなります。もう一度入るには、招待リンクが必要です。</p>
+          <p className="muted" style={{ margin: 0, fontSize: 14 }}>サークルを抜けると、このサークルの予定や「都合を聞く」が見られなくなります。もう一度入るには、招待リンクが必要です。</p>
           <div className="row"><ArmButton armedLabel="もう一度押すと抜ける" onConfirm={leave}>このサークルを抜ける</ArmButton></div>
         </>
       )}
@@ -210,9 +210,9 @@ export function GroupInvite({ groupId }: { groupId: string }) {
       <div className="note" style={{ fontSize: 14 }}>
         このリンクから入った人は<b>ゲスト</b>になります。
         <ul style={{ margin: '6px 0 0', paddingLeft: '1.2em' }}>
-          <li>見えるのは「{g.name}」（または本人）向けの予定・日程調整だけ。「サークルのみんな」向けのものは見えません</li>
+          <li>見えるのは「{g.name}」（または本人）向けの予定・「都合を聞く」だけ。「サークルのみんな」向けのものは見えません</li>
           <li>見える名前は「{g.name}」の人だけ</li>
-          <li>答えるだけで、予定や日程調整は作れません</li>
+          <li>答えるだけで、予定や「都合を聞く」は作れません</li>
         </ul>
       </div>
       {err && <div className="warn">{err}</div>}

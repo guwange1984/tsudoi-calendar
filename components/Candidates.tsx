@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { QUARTERS } from '@/lib/util';
+import { QUARTERS, TIME_PRESETS } from '@/lib/util';
 
 export type Cand = { id?: string; date: string; start: string; end: string };
 
@@ -32,11 +32,7 @@ export function candError(cs: Cand[]) {
 }
 
 /* ---------- カレンダーをタップして候補を選ぶ（みんなの都合を聞く） ---------- */
-export const PRESETS = [
-  { key: 'noon', label: '昼', start: '12:00', end: '15:00' },
-  { key: 'aft', label: '午後', start: '15:00', end: '18:00' },
-  { key: 'eve', label: '夜', start: '19:00', end: '21:00' },
-] as const;
+export const PRESETS = TIME_PRESETS;
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
 const p2 = (n: number) => String(n).padStart(2, '0');
 const isoOf = (d: Date) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
@@ -115,7 +111,7 @@ export function CandPicker({ cands, setCands }: { cands: Cand[]; setCands: (f: (
           );
         })}
       </div>
-      <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>昼＝12時〜15時、午後＝15時〜18時、夜＝19時〜21時。ほかの時刻は「＋ 時刻を指定」で15分きざみに選べます（夜中の0〜6時は前の日の夜の続き）。</p>
+      <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>昼＝12〜15時、午後＝15〜18時、夜＝19〜21時、夜遅め＝21〜23時。ほかの時刻は「＋ 時刻を指定」で15分きざみに選べます（夜中の0〜6時は前の日の夜の続き）。</p>
     </div>
   );
 }

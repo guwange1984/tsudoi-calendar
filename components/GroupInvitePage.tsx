@@ -56,7 +56,7 @@ export default function GroupInvitePage({ code }: { code: string }) {
           <div className="note" style={{ fontSize: 14, textAlign: 'left' }}>
             <b>ゲスト</b>として参加します。
             <ul style={{ margin: '6px 0 0', paddingLeft: '1.2em' }}>
-              <li>見えるのは「{info.group_name}」向けの予定・日程調整だけです</li>
+              <li>見えるのは「{info.group_name}」向けの予定・「都合を聞く」だけです</li>
               <li>出欠や都合（○△×）を答えられます</li>
             </ul>
           </div>

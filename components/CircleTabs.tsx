@@ -53,7 +53,7 @@ export function MembersTab({ circle }: { circle: Circle }) {
 
   return (
     <div className="settings-stack">
-        {role === 'guest' && <div className="note" style={{ margin: 0 }}>あなたは<b>ゲスト</b>として参加しています。見えるのは、あなたのグループ向けの予定・日程調整だけです。</div>}
+        {role === 'guest' && <div className="note" style={{ margin: 0 }}>あなたは<b>ゲスト</b>として参加しています。見えるのは、あなたのグループ向けの予定・「都合を聞く」だけです。</div>}
         {role !== 'guest' && <section className="panel">
           <h2>👤＋ メンバーを招待する</h2>
           {role === 'admin' && secret ? (
@@ -165,13 +165,13 @@ function scheduled(circle: Circle, data: ReturnType<typeof useApp>['data']): Sch
 
 const TOGGLES: [keyof Circle, string, string][] = [
   ['notify_new_event', '新しい予定を投稿する', '予定が作られたら、日時と場所をチャンネルに流します'],
-  ['notify_new_poll', '日程調整・投票の開始を知らせる', '新しい日程調整や投票ができたら知らせます'],
+  ['notify_new_poll', '都合を聞く・投票の開始を知らせる', '新しい「都合を聞く」や投票ができたら知らせます'],
   ['notify_week_before', '1週間前にリマインドする', '1週間前の12時に、予定と参加予定の人を流します'],
   ['notify_3days_before', '3日前にリマインドする', '3日前の12時に流します'],
   ['notify_day_before', '前日の夜にリマインドする', '前日20時に、翌日の予定と参加予定の人を流します'],
   ['notify_day_of', '当日の朝にリマインドする', '当日の朝8時に流します（8時より前に始まる予定は除く）'],
   ['notify_hour_before', '始まる1時間前にリマインドする', '開始時刻が決まっている予定だけ'],
-  ['notify_nudge', '締め切り前日に、未回答の人へ声をかける', '出欠や日程調整・投票の締め切り前日に、まだの人をメンションします'],
+  ['notify_nudge', '締め切り前日に、未回答の人へ声をかける', '出欠や都合を聞く・投票の締め切り前日に、まだの人をメンションします'],
 ];
 
 export function NotifyTab({ circle }: { circle: Circle }) {
@@ -207,7 +207,7 @@ export function NotifyTab({ circle }: { circle: Circle }) {
       <div className="cols">
         <section className="panel">
           <h2>これから送るお知らせ</h2>
-          <p className="muted" style={{ margin: 0, fontSize: 13 }}>2週間先までの予定です。設定を変えるとすぐ反映されます。見せる相手を絞った予定や日程調整は、チャンネルには流れません。</p>
+          <p className="muted" style={{ margin: 0, fontSize: 13 }}>2週間先までの予定です。設定を変えるとすぐ反映されます。見せる相手を絞った予定や「都合を聞く」は、チャンネルには流れません。</p>
           <div>{sc.length ? sc.map((s, i) => <div className="sched" key={i}><span className="dt">{fmtDT(s.at)}</span><p>{s.text}</p></div>)
             : <div className="empty">予定されているお知らせはありません。</div>}</div>
         </section>

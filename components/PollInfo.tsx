@@ -4,7 +4,7 @@ import { supabase } from '@/lib/supabase/client';
 import { errMsg } from '@/lib/util';
 import { useApp } from './ctx';
 
-/** 日程調整・投票の説明：改行をそのまま見せ、長いときは「続きを読む」で開く */
+/** 都合を聞く・投票の説明：改行をそのまま見せ、長いときは「続きを読む」で開く */
 export function PollDesc({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
   if (!text) return null;

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import type { Audience, EventRow, MovieCard } from '@/lib/types';
 import {
-  AUDIENCE_ALL, REACTIONS, REPEAT, at, audienceOf, audienceText, audienceUsers, busyOf, slotFor, canManage, circleVar, clashText, clashes, errMsg, feePer, fmt, gcalUrl, hm, isFull,
+  AUDIENCE_ALL, TIME_PRESETS, REACTIONS, REPEAT, at, audienceOf, audienceText, audienceUsers, busyOf, slotFor, canManage, circleVar, clashText, clashes, errMsg, feePer, fmt, gcalUrl, hm, isFull,
   iso, left, myStatus, nameOf, off, parse, responsesOf, rsvpClosed, tm, waitlist, yen, yesCount,
 } from '@/lib/util';
 import { ArmButton, Avatar, useApp } from './ctx';
@@ -227,7 +227,8 @@ export function EventModal({ id }: { id: string }) {
   );
 }
 
-const TIME_CHIPS = [{ l: '午後 13:00〜', s: '13:00', e: '15:00' }, { l: '夜 19:00〜', s: '19:00', e: '21:00' }, { l: '夜遅め 21:00〜', s: '21:00', e: '23:00' }, { l: '時間未定', s: '', e: '' }];
+// 「都合を聞く」の昼・午後・夜・夜遅めと同じ時間
+const TIME_CHIPS = [...TIME_PRESETS.map(p => ({ l: `${p.label} ${p.start}〜`, s: p.start as string, e: p.end as string })), { l: '時間未定', s: '', e: '' }];
 
 export function EventForm({ circleId, edit, date, card }: { circleId: string; edit?: EventRow; date?: string; card?: MovieCard }) {
   const { data, reload, toast, close, jump, tour, open } = useApp();

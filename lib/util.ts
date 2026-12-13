@@ -64,7 +64,7 @@ export function myCircles(data: Data) {
 }
 export function nameOf(data: Data, id: string | null | undefined) { return (id && data.profiles[id]?.display_name) || '(退会したメンバー)'; }
 
-/* ---------- 日程調整・投票 ---------- */
+/* ---------- 都合を聞く・投票 ---------- */
 export function pollPast(p: Poll) { return !!p.deadline && new Date() >= new Date(p.deadline); }
 export function votingClosed(p: Poll) { return p.kind === 'choice' ? p.closed || pollPast(p) : !!p.decided_option_id || pollPast(p); }
 /** 回答状況：日程調整は候補すべてに（その日程調整で）答えたら done、一部なら partial。投票は1つ選べば done */
@@ -79,7 +79,7 @@ export function answerState(data: Data, p: Poll, userId = data.meId): { state: '
   return { state: total > 0 && answered >= total ? 'done' : answered > 0 ? 'partial' : 'none', answered, total };
 }
 export function answered(data: Data, p: Poll, userId = data.meId) { return answerState(data, p, userId).state === 'done'; }
-/** その人がこの日程調整で答えた候補か（ほかの日程調整から引き継いだだけの空きは false） */
+/** その人がこの「都合を聞く」で答えた候補か（ほかの「都合を聞く」から引き継いだだけの空きは false） */
 export function answeredHere(data: Data, pollId: string, date: string, slot: number, userId = data.meId) {
   return data.answerSlots.some(s => s.poll_id === pollId && s.user_id === userId && s.date === date && s.slot === slot);
 }
@@ -141,13 +141,17 @@ export function inviteMessage(circleName: string, code: string) {
 }
 export function errMsg(e: unknown) {
   const m = (e as { message?: string })?.message || String(e);
+  // 電波が弱い・オフラインなどで通信できなかったとき（ブラウザごとに英語の文が違う）
+  if (/Failed to fetch|NetworkError|Load failed|Network request failed|fetch failed/i.test(m)) {
+    return '通信できませんでした。電波のよいところで、もう一度押してください。';
+  }
   if (/poll_options_slot_time/.test(m)) return 'データベースの更新（supabase/migrations/0016_free_times.sql）がまだのため、この時刻では保存できません。管理者に伝えてください。';
   return m.replace(/^.*?ERROR:\s*/, '');
 }
 
 /* ---------- 時間帯（6区分・すき間なし） ----------
  * 時刻は15分刻みで自由に決める。時間帯は開始時刻から自動で決まり、
- * 「週で調整」の表の行と、ほかの日程調整の回答を「下書き」として使い回すときに使う。
+ * 「週で調整」の表の行と、ほかの「都合を聞く」の回答を「下書き」として使い回すときに使う。
  * 深夜（0〜6時）は、前の日の夜の続きとして扱う（日付は前の日で保存する）。 */
 export const SLOTS = [
   { n: 1, label: '朝〜昼（〜12時）', short: '〜12', start: '06:00', end: '12:00' },
@@ -170,6 +174,13 @@ export function slotFor(start: string | null, _end?: string | null) {
   if (!start) return null;
   return SLOTS.find(s => start >= s.start && start < s.end)?.n ?? null;
 }
+/** 「昼・午後・夜・夜遅め」の時間（予定を作る・都合を聞くで共通） */
+export const TIME_PRESETS = [
+  { key: 'noon', label: '昼', start: '12:00', end: '15:00' },
+  { key: 'aft', label: '午後', start: '15:00', end: '18:00' },
+  { key: 'eve', label: '夜', start: '19:00', end: '21:00' },
+  { key: 'late', label: '夜遅め', start: '21:00', end: '23:00' },
+] as const;
 /** 15分刻みの時刻（0:00〜23:45） */
 export const QUARTERS = Array.from({ length: 96 }, (_, i) => `${p2(Math.floor(i / 4))}:${p2((i % 4) * 15)}`);
 /** 画面で入れた「日付と時刻」を、保存する形（日付・時間帯）にする。0〜6時は前の日の深夜として保存 */
@@ -184,7 +195,7 @@ export function fromOptionRow(o: { date: string | null; slot: number | null; sta
   const w = optionWhen(o);
   return { date: w.date, start: hm(o.start_time) || (slotOf(o.slot)?.start ?? ''), end: hm(o.end_time) || '' };
 }
-/** 日程調整の候補の、実際の日付・時刻と表示用の文字。深夜の時間帯は次の日の日付で表す */
+/** 都合を聞く候補の、実際の日付・時刻と表示用の文字。深夜の時間帯は次の日の日付で表す */
 export function optionWhen(o: { date: string | null; slot: number | null; start_time: string | null; end_time: string | null }) {
   const s = slotOf(o.slot);
   const d = o.date!;
@@ -231,7 +242,7 @@ export function availFor(data: Data, date: string, slot: number, people?: string
 export function myAvail(data: Data, date: string, slot: number) {
   return data.availability.find(a => a.date === date && a.slot === slot && a.user_id === data.meId);
 }
-/** 自分の空きを、いまどう見せているか（この日程調整の文脈で） */
+/** 自分の空きを、いまどう見せているか（この「都合を聞く」の文脈で） */
 export function myShareState(data: Data, availId: string, pollId: string) {
   const a = data.availability.find(x => x.id === availId);
   const shares = data.availShares.filter(s => s.availability_id === availId);
@@ -251,7 +262,7 @@ export function pollAnswersAt(data: Data, pollId: string, date: string, slot: nu
 export function myAnswerHere(data: Data, pollId: string, date: string, slot: number) {
   return data.answerSlots.find(s => s.poll_id === pollId && s.user_id === data.meId && s.date === date && s.slot === slot)?.value;
 }
-/** ほかの日程調整で答えた、同じ日・時間帯の自分の空き（この日程調整ではまだ答えていないときだけ。本人にしか見えない） */
+/** ほかの「都合を聞く」で答えた、同じ日・時間帯の自分の空き（この「都合を聞く」ではまだ答えていないときだけ。本人にしか見えない） */
 export function myDraft(data: Data, pollId: string, date: string, slot: number) {
   if (myAnswerHere(data, pollId, date, slot)) return undefined;
   return myAvail(data, date, slot)?.value;

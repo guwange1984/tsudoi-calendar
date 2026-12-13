@@ -67,7 +67,7 @@ export function CreateSheet({ circleId }: { circleId?: string }) {
           <select value={cid} onChange={e => setCid(e.target.value)}>{mine.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
         </label>
       )}
-      {mine.length === 0 && <p className="note" style={{ margin: 0 }}>{guestOnly ? 'ゲストとして参加しているサークルでは、予定や日程調整は作れません（答えることはできます）。自分だけの予定は作れます。' : 'まだサークルに入っていません。右上の「…」→「サークルを追加」から参加・作成できます。'}</p>}
+      {mine.length === 0 && <p className="note" style={{ margin: 0 }}>{guestOnly ? 'ゲストとして参加しているサークルでは、予定や「都合を聞く」は作れません（答えることはできます）。自分だけの予定は作れます。' : 'まだサークルに入っていません。右上の「…」→「サークルを追加」から参加・作成できます。'}</p>}
       {opt('📅', '日時が決まっている', '予定を作って、参加を聞きます', () => open(<EventForm circleId={cid} />), true)}
       {opt('💬', 'みんなの都合を聞く', '候補の日時から、行ける日を聞きます', () => open(<PollForm circleId={cid} initialKind="date" />), true)}
       <div className="sheet-more">

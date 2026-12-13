@@ -58,7 +58,7 @@ export function AnswerScreen({ pollId, onDone }: { pollId: string; onDone?: () =
     ]);
   }, [tour]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!p) return <p className="muted">この日程調整は削除されたか、見られなくなりました。</p>;
+  if (!p) return <p className="muted">この「都合を聞く」は削除されたか、見られなくなりました。</p>;
   const closed = votingClosed(p);
   const c = data.circles.find(x => x.id === p.circle_id)!;
   const people = audienceUsers(data, 'poll', p);
@@ -119,9 +119,9 @@ export function AnswerScreen({ pollId, onDone }: { pollId: string; onDone?: () =
         </div>
       </section>
 
-      {closed && <div className="note">この日程調整は締め切られました。回答は変えられません。</div>}
+      {closed && <div className="note">この「都合を聞く」は締め切られました。回答は変えられません。</div>}
       {draftable && !closed && (
-        <div className="note ans-draft">点線の印は、ほかの日程調整で答えた同じ時間の内容（下書き）です。<button className="btn sm" onClick={useDrafts}>下書きをまとめて使う</button></div>
+        <div className="note ans-draft">点線の印は、ほかの「都合を聞く」で答えた同じ時間の内容（下書き）です。<button className="btn sm" onClick={useDrafts}>下書きをまとめて使う</button></div>
       )}
 
       <div className="ans-list">
