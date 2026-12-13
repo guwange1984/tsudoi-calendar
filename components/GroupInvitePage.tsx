@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
+import LoginHelp from './LoginHelp';
 import { signInWithDiscord } from '@/lib/load';
 import { circleVar, errMsg } from '@/lib/util';
 
@@ -67,6 +68,7 @@ export default function GroupInvitePage({ code }: { code: string }) {
           </button>
         ) : (
           <>
+            <LoginHelp />
             <button className="btn lg discord" onClick={() => signInWithDiscord(`/g/${code}`)}>Discordでログインして参加</button>
             <p className="muted" style={{ margin: 0, fontSize: 13 }}>ログインすると、名前とアイコンはDiscordのものが使われます。</p>
           </>

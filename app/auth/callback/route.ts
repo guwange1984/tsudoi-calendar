@@ -11,5 +11,9 @@ export async function GET(request: Request) {
     const { error } = await supabaseServer().auth.exchangeCodeForSession(code);
     if (!error) return NextResponse.redirect(new URL(safeNext, url.origin));
   }
-  return NextResponse.redirect(new URL('/?login_error=1', url.origin));
+  // 失敗しても、招待ページなど元の場所に戻す（トップに戻すと、招待リンクがわからなくなるため）
+  // 1 = 戻ってきたが続きができなかった（ログインを始めたブラウザと違う、など）／2 = Discordの画面で取り消した
+  const back = new URL(safeNext, url.origin);
+  back.searchParams.set('login_error', code ? '1' : '2');
+  return NextResponse.redirect(back);
 }

@@ -1,4 +1,5 @@
 'use client';
+import LoginHelp from './LoginHelp';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import { SUPABASE_KEY, SUPABASE_URL, keyKind, projectHost } from '@/lib/supabase/env';
@@ -436,14 +437,13 @@ export function AddCircle() {
 }
 
 export function Login({ next = '/' }: { next?: string }) {
-  const err = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('login_error');
   return (
     <div className="login"><div className="login-inner wrap">
       <div className="logo">つどいカレンダー<small>Discordのサークル向け、会員制の予定共有カレンダー</small></div>
       <section className="panel">
         <h2>ログイン</h2>
         <p className="muted" style={{ margin: 0, fontSize: 14 }}>Discordのアカウントでログインします。名前とアイコンはDiscordのものが使われます。</p>
-        {err && <div className="warn">ログインできませんでした。もう一度お試しください。</div>}
+        <LoginHelp />
         <button className="btn lg discord" onClick={() => signInWithDiscord(next)}>Discordでログイン</button>
         <p className="hint">サークルに参加するには、管理者から届いた招待リンクを押してください。</p>
         <p className="hint"><a href="/help">はじめての方へ：使い方マニュアル</a></p>
