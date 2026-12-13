@@ -12,11 +12,14 @@ export default function LoginHelp() {
   const [inApp, setInApp] = useState(false);
   const [copied, setCopied] = useState(false);
   const [link, setLink] = useState('');
+  const [detail, setDetail] = useState('');
 
   useEffect(() => {
     const u = new URL(window.location.href);
     setReason(u.searchParams.get('login_error'));
+    setDetail(u.searchParams.get('login_detail') || '');
     u.searchParams.delete('login_error');
+    u.searchParams.delete('login_detail');
     setLink(u.toString());
     setInApp(inAppBrowser(navigator.userAgent));
   }, []);
@@ -31,6 +34,27 @@ export default function LoginHelp() {
 
   if (reason === '2') {
     return <div className="warn">ログインが取り消されました。もう一度「Discordでログイン」を押し、Discordの画面で「認証」を押してください。</div>;
+  }
+  if (reason === '3') {
+    const email = /email/i.test(detail);
+    return (
+      <div className="warn login-help">
+        <b>ログインできませんでした</b>
+        {email ? (
+          <>
+            <p>Discordのアカウントに、<b>確認済みのメールアドレス</b>がないようです。次の手順のあと、もう一度ログインしてください。</p>
+            <ol>
+              <li>Discordアプリの「設定」→「アカウント」を開く</li>
+              <li>メールアドレスを登録する（登録済みなら、届いた確認メールのボタンを押す）</li>
+              <li>このページに戻って「Discordでログイン」を押す</li>
+            </ol>
+          </>
+        ) : (
+          <p>Discordからエラーが返ってきました。この画面のスクリーンショットを管理者に送ってください。</p>
+        )}
+        <p style={{ fontSize: 12, opacity: .8 }}>エラーの内容：{detail}</p>
+      </div>
+    );
   }
   if (reason) {
     return (
