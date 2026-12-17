@@ -1026,7 +1026,9 @@ table.matrix td.best.vo{background:var(--yes-soft)}
 .tabbar.room{display:none}
 main.in-room{padding-bottom:0}
 @media (max-width:760px){
-  .tabbar-in{grid-template-columns:repeat(6,1fr)}
+  /* 「作る」が画面のまん中に来るように、左の2つ（ホーム・自分の予定）と右の3つで幅を半分ずつにする */
+  .tabbar-in{grid-template-columns:minmax(0,1.5fr) minmax(0,1.5fr) 60px minmax(0,.85fr) minmax(0,1.3fr) minmax(0,.85fr)}
+  .tb .lb{overflow:visible}
   .tb{font-size:10px;padding:6px 0;white-space:nowrap;letter-spacing:-.04em}
   .chat-head{top:0}
   .chat-room{padding-bottom:120px}
