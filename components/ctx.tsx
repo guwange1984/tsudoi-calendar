@@ -3,7 +3,9 @@ import type { TourStep } from './Tour';
 import { createContext, useContext, type ReactNode } from 'react';
 import type { Data, Profile } from '@/lib/types';
 
-export type View = 'home' | 'my' | 'circle' | 'week' | 'answer' | 'more' | 'settings';
+export type View = 'home' | 'my' | 'circle' | 'week' | 'answer' | 'chat' | 'more' | 'settings';
+/** チャットの一覧の1行（0022 の my_chats） */
+export type ChatSum = { event_id: string; total: number; unread: number; last_at: string | null; last_user: string | null; last_body: string | null; last_image: boolean | null };
 export type Tab = 'cal' | 'poll' | 'card' | 'news' | 'mem';
 
 export type Ctx = {
@@ -20,6 +22,10 @@ export type Ctx = {
   resetTips: () => Promise<void>;
   go: (view: View, circleId?: string, tab?: Tab) => void;
   jump: (date: string) => void;
+  /** イベントのチャット（null = 0022 がまだ） */
+  chats: Record<string, ChatSum> | null;
+  refreshChats: () => void;
+  openChat: (eventId: string) => void;
   signOut: () => Promise<void>;
 };
 

@@ -11,10 +11,11 @@ import { TimeSelect } from './Calendar';
 import { AudiencePicker, LimitedBadge, audienceError, saveAudience } from './Audience';
 import { CardView } from './Cards';
 import { PollForm } from './PollParts';
+import { ChatBox, type ChatMsg } from './Chat';
 
 type Extra = {
   reactions: { user_id: string; emoji: string }[];
-  comments: { id: string; user_id: string; body: string; created_at: string }[];
+  comments: ChatMsg[];
   payments: { user_id: string }[];
 };
 
@@ -22,14 +23,13 @@ export function EventModal({ id }: { id: string }) {
   const { data, reload, toast, open, close } = useApp();
   const e = data.events.find(x => x.id === id);
   const [extra, setExtra] = useState<Extra>({ reactions: [], comments: [], payments: [] });
-  const [comment, setComment] = useState('');
   const [busy, setBusy] = useState(false);
 
   async function loadExtra() {
     const sb = supabase();
     const [r, c, p] = await Promise.all([
       sb.from('event_reactions').select('user_id,emoji').eq('event_id', id),
-      sb.from('event_comments').select('id,user_id,body,created_at').eq('event_id', id).order('created_at'),
+      sb.from('event_comments').select('*').eq('event_id', id).order('created_at'),
       sb.from('event_payments').select('user_id').eq('event_id', id),
     ]);
     setExtra({ reactions: r.data || [], comments: c.data || [], payments: p.data || [] });
@@ -72,15 +72,6 @@ export function EventModal({ id }: { id: string }) {
       ? await sb.from('event_reactions').delete().match({ event_id: id, user_id: data.meId, emoji })
       : await sb.from('event_reactions').insert({ event_id: id, user_id: data.meId, emoji });
     if (error) toast(errMsg(error));
-    loadExtra();
-  }
-  async function sendComment(ev: React.FormEvent) {
-    ev.preventDefault();
-    const body = comment.trim();
-    if (!body) return;
-    const { error } = await supabase().from('event_comments').insert({ event_id: id, user_id: data.meId, body });
-    if (error) return toast(errMsg(error));
-    setComment('');
     loadExtra();
   }
   async function togglePaid(u: string) {
@@ -140,6 +131,7 @@ export function EventModal({ id }: { id: string }) {
           <button className={`maybe ${mv === 'maybe' ? 'on' : ''}`} disabled={lock || busy} onClick={() => rsvp('maybe')} aria-pressed={mv === 'maybe'}><span className="mk">△</span>未定</button>
           <button className={`no ${mv === 'no' ? 'on' : ''}`} disabled={lock || busy} onClick={() => rsvp('no')} aria-pressed={mv === 'no'}><span className="mk">×</span>参加しない</button>
         </div>
+        <ChatBox eventId={e.id} comments={extra.comments} />
         <div className="att">
           <div className="att-h"><b>👥 参加 {yes}人{e.capacity ? `／定員${e.capacity}` : ''}</b></div>
           {yesList.length > 0 ? (
@@ -201,19 +193,6 @@ export function EventModal({ id }: { id: string }) {
             );
           })}
         </div>
-      </section>
-
-      <section className="sec"><h3>コメント（{extra.comments.length}）</h3>
-        {extra.comments.map(m => (
-          <div className="cm" key={m.id}>
-            <Avatar p={data.profiles[m.user_id]} size={24} />
-            <div><small>{nameOf(data, m.user_id)}・{fmt(iso(new Date(m.created_at)))}</small><p>{m.body}</p></div>
-          </div>
-        ))}
-        <form className="row" style={{ flexWrap: 'nowrap' }} onSubmit={sendComment}>
-          <input type="text" id="cm-text" placeholder="コメントを書く" maxLength={200} style={{ flex: 1 }} value={comment} onChange={x => setComment(x.target.value)} />
-          <button className="btn">送信</button>
-        </form>
       </section>
 
       <a className="btn add-cal" href={gcalUrl({ title: e.title, date: e.date, start: e.start_time, end: e.end_time, place: e.place, desc: e.description })} target="_blank" rel="noopener noreferrer">📅 カレンダーに追加（Googleカレンダー）</a>

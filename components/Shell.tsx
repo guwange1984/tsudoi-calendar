@@ -26,7 +26,7 @@ export function pendingItems(data: Data, onlyCircle?: string) {
 const firstName = (n?: string) => (n || '').split(/[\s　]/)[0] || n || '';
 
 /* ---------- 下のタブバー（PCでは上に並ぶ） ---------- */
-export function TabBar({ view, onGo, onCreate, count }: { view: View; onGo: (v: View) => void; onCreate: () => void; count: number }) {
+export function TabBar({ view, onGo, onCreate, count, chat = 0, hidden }: { view: View; onGo: (v: View) => void; onCreate: () => void; count: number; chat?: number; hidden?: boolean }) {
   const item = (v: View, icon: string, label: string, badge?: number) => (
     <button type="button" data-v={v} className={`tb ${view === v ? 'on' : ''}`} onClick={() => onGo(v)} aria-current={view === v ? 'page' : undefined}>
       <span className="ic" aria-hidden>{icon}</span><span className="lb">{label}</span>
@@ -34,13 +34,14 @@ export function TabBar({ view, onGo, onCreate, count }: { view: View; onGo: (v: 
     </button>
   );
   return (
-    <nav className="tabbar" aria-label="メニュー">
+    <nav className={`tabbar ${hidden ? 'room' : ''}`} aria-label="メニュー">
       <div className="tabbar-in">
         {item('home', '🏠', 'ホーム')}
         {item('my', '📅', '自分の予定')}
         <button type="button" className="tb make" onClick={onCreate}><span className="ic plus" aria-hidden>＋</span><span className="lb">作る</span></button>
-        {item('answer', '💬', '回答', count)}
+        {item('answer', '✅', '回答', count)}
         {item('circle', '👥', 'みんなの予定')}
+        {item('chat', '💬', 'チャット', chat)}
       </div>
     </nav>
   );
@@ -69,7 +70,7 @@ export function CreateSheet({ circleId }: { circleId?: string }) {
       )}
       {mine.length === 0 && <p className="note" style={{ margin: 0 }}>{guestOnly ? 'ゲストとして参加しているサークルでは、予定や「都合を聞く」は作れません（答えることはできます）。自分だけの予定は作れます。' : 'まだサークルに入っていません。右上の「…」→「サークルを追加」から参加・作成できます。'}</p>}
       {opt('📅', '日時が決まっている', '予定を作って、参加を聞きます', () => open(<EventForm circleId={cid} />), true)}
-      {opt('💬', 'みんなの都合を聞く', '候補の日時から、行ける日を聞きます', () => open(<PollForm circleId={cid} initialKind="date" />), true)}
+      {opt('🗳️', 'みんなの都合を聞く', '候補の日時から、行ける日を聞きます', () => open(<PollForm circleId={cid} initialKind="date" />), true)}
       <div className="sheet-more">
         {opt('🗳', '投票（アンケート）', '「どれがいい？」を聞きます', () => open(<PollForm circleId={cid} initialKind="choice" />))}
         {c?.use_cards && opt('🎬', '推しカード', 'おすすめの作品を箱に入れます', () => open(<CardForm circleId={cid} />))}
@@ -81,7 +82,7 @@ export function CreateSheet({ circleId }: { circleId?: string }) {
 
 /* ---------- ホーム ---------- */
 export function HomeView({ onGo }: { onGo: (v: View) => void }) {
-  const { data, open, tour } = useApp();
+  const { data, open, tour, chats, openChat } = useApp();
   const me = data.profiles[data.meId];
   const p = pendingItems(data);
   useEffect(() => {
@@ -107,7 +108,7 @@ export function HomeView({ onGo }: { onGo: (v: View) => void }) {
       <h1 className="hello">こんにちは、{firstName(me?.display_name)}さん</h1>
       {p.total > 0 && (
         <div className="todo-band" role="status">
-          <span className="ic" aria-hidden>💬</span>
+          <span className="ic" aria-hidden>✅</span>
           <div><b>答えていない予定が {p.total}件 あります</b></div>
           <button className="btn primary" onClick={() => onGo('answer')}>回答する</button>
         </div>
@@ -119,11 +120,19 @@ export function HomeView({ onGo }: { onGo: (v: View) => void }) {
           const c = data.circles.find(x => x.id === e.circle_id)!;
           const v = myStatus(data, e.id);
           return (
-            <button key={e.id} type="button" className="up-row" onClick={() => open(<EventModal id={e.id} />)}>
+            <div key={e.id} className="up-item">
+            <button type="button" className="up-row" onClick={() => open(<EventModal id={e.id} />)}>
               <span className="up-ic" aria-hidden>{e.type === 'vc' ? '🎧' : '🎬'}</span>
               <span className="what"><b>{e.title}</b><small>{fmt(e.date)} {e.start_time ? tm(e.start_time, e.end_time) : '時間未定'}・<i className="dot" style={circleVar(c.color)} />{c.name}{e.series_id ? `・${e.repeat_label || '繰り返し'}` : ''}</small></span>
               {v === 'yes' ? <span className="st yes">○ 参加</span> : v === 'maybe' ? <span className="st maybe">△ 未定</span> : <span className="st wait">待ち {waitlist(data, e.id).indexOf(data.meId) + 1}番目</span>}
             </button>
+            {chats !== null && (
+              <button type="button" className="up-chat" onClick={() => openChat(e.id)} aria-label={`${e.title}のチャット`}>
+                <span aria-hidden>💬</span><small>チャット</small>
+                {(chats[e.id]?.unread || 0) > 0 && <span className="chat-bd">{chats[e.id].unread}</span>}
+              </button>
+            )}
+            </div>
           );
         })}
       </section>
@@ -148,7 +157,7 @@ export function AnswerView({ circleId, onClear }: { circleId?: string; onClear?:
       {p.total === 0 && <div className="panel"><p style={{ margin: 0 }}>🎉 いま答えていないものはありません。{recruiting.length > 0 && '（下の「お題の候補を募集中」は、出したい人だけで大丈夫です）'}</p></div>}
       {p.polls.length > 0 && (
         <section className="ans-group">
-          <h3 className="sh">💬 みんなの都合を聞く・投票<small>{p.polls.length}件</small></h3>
+          <h3 className="sh">🗳️ みんなの都合を聞く・投票<small>{p.polls.length}件</small></h3>
           {p.polls.map(x => x.kind === 'date' ? <PollAnswerRow key={x.id} id={x.id} /> : <PollCard key={x.id} id={x.id} showCircle />)}
         </section>
       )}

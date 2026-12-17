@@ -11,7 +11,7 @@ import { PersonalModal } from './Personal';
 type Kind = 'ev' | 'vc' | 'poll' | 'mine';
 type Row = { key: string; kind: Kind; date: string; start: string | null; end: string | null; title: string; badge?: string; onOpen: () => void };
 const KIND_LABEL: Record<Kind, string> = { ev: 'イベント', vc: 'ボイスチャット', poll: '都合を聞く候補', mine: '自分の予定' };
-const KIND_ICON: Record<Kind, string> = { ev: '🎬', vc: '🎧', poll: '💬', mine: '🔒' };
+const KIND_ICON: Record<Kind, string> = { ev: '🎬', vc: '🎧', poll: '🗳️', mine: '🔒' };
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
 
 /** みんなの予定：月の表に種類ごとの点、選んだ日の予定を下に並べる */

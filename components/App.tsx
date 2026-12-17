@@ -9,7 +9,8 @@ import {
   answered, busyOf, circleVar, clashes, myAnswerHere, myDraft, optionWhen, errMsg, fmtDT, myCircles, myStatus, optionsOf, parse, roleIn,
   rsvpClosed, votingClosed, waitlist,
 } from '@/lib/util';
-import { AppCtx, useApp, type Ctx, type Tab, type View } from './ctx';
+import { AppCtx, useApp, type ChatSum, type Ctx, type Tab, type View } from './ctx';
+import { ChatList, ChatRoom } from './Chat';
 import { CalNav, MonthGrid, MonthList, monthItems, type Item } from './Calendar';
 import { EventModal } from './EventParts';
 import { PollCard } from './PollParts';
@@ -57,7 +58,7 @@ function AppMain() {
     setModal(null);
   }, []);
   const now = new Date();
-  const [ui, setUi] = useState({ answerCircle: '', view: 'home' as View, circleId: '', tab: 'cal' as Tab, y: now.getFullYear(), m: now.getMonth(), showMaybe: true, showPoll: true });
+  const [ui, setUi] = useState({ chatEvent: '', answerCircle: '', view: 'home' as View, circleId: '', tab: 'cal' as Tab, y: now.getFullYear(), m: now.getMonth(), showMaybe: true, showPoll: true });
 
   useEffect(() => {
     const saved = load<{ view?: View; circleId?: string }>('tsudoi-ui', {});
@@ -75,6 +76,22 @@ function AppMain() {
   }, [userId]);
 
   useEffect(() => { if (userId) reload(); else setData(null); }, [userId, reload]);
+  // チャットの未読（1分ごと・画面に戻ったとき）
+  const [chats, setChats] = useState<Record<string, ChatSum> | null>({});
+  const refreshChats = useCallback(async () => {
+    if (!userId) return;
+    const { data: rows, error } = await supabase().rpc('my_chats');
+    if (error) { if (/my_chats|schema cache|does not exist|Could not find/i.test(error.message)) setChats(null); return; }
+    setChats(Object.fromEntries(((rows as ChatSum[]) || []).map(r => [r.event_id, r])));
+  }, [userId]);
+  useEffect(() => {
+    if (!userId) return;
+    refreshChats();
+    const t = setInterval(() => { if (document.visibilityState === 'visible') refreshChats(); }, 60000);
+    const onVis = () => { if (document.visibilityState === 'visible') refreshChats(); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', onVis); };
+  }, [userId, refreshChats]);
   useEffect(() => {
     const onFocus = () => { if (document.visibilityState === 'visible') reload(); };
     document.addEventListener('visibilitychange', onFocus);
@@ -103,8 +120,10 @@ function AppMain() {
     const cardId = q.get('card');
     const eventId = q.get('event');
     const pollId = q.get('poll');
-    if (!themeId && !cardId && !eventId && !pollId) return;
+    const chatId = q.get('chat');
+    if (!themeId && !cardId && !eventId && !pollId && !chatId) return;
     window.history.replaceState(null, '', window.location.pathname);
+    if (chatId) { setUi(u => ({ ...u, view: 'chat', chatEvent: chatId })); return; }
     if (eventId || pollId) {
       const ecid = eventId ? data.events.find(e => e.id === eventId)?.circle_id : data.polls.find(p => p.id === pollId)?.circle_id;
       if (ecid) setUi(u => ({ ...u, circleId: ecid }));
@@ -147,7 +166,9 @@ function AppMain() {
     go: (view: View, circleId?: string, tab?: Tab) => setUi(u => ({ ...u, view, circleId: circleId ?? u.circleId, tab: tab ?? (circleId ? 'cal' : u.tab) })),
     jump: (date: string) => { const d = parse(date); setUi(u => ({ ...u, y: d.getFullYear(), m: d.getMonth() })); },
     signOut: async () => { await supabase().auth.signOut(); setUserId(null); },
-  }), [data, reload, toast, seenTips, saveTips]);
+    chats, refreshChats,
+    openChat: (eventId: string) => { setUi(u => ({ ...u, view: 'chat', chatEvent: eventId })); window.scrollTo({ top: 0 }); },
+  }), [data, reload, toast, seenTips, saveTips, chats, refreshChats]);
 
   if (userId === undefined) return <div className="loading">読み込み中…</div>;
   if (userId === null) return <Login next={typeof window !== 'undefined' ? window.location.pathname + window.location.search : '/'} />;
@@ -180,7 +201,7 @@ function AppMain() {
   let circle: Circle | undefined = mine.find(c => c.id === ui.circleId);
   if (!circle) circle = mine[0];
   if ((view === 'circle' || view === 'settings') && !circle) view = 'home';
-  const goView = (v: View) => { setUi(u => ({ ...u, view: v, answerCircle: '', tab: v === 'circle' && (u.tab === 'news' || u.tab === 'mem') ? 'cal' : u.tab })); window.scrollTo({ top: 0 }); };
+  const goView = (v: View) => { setUi(u => ({ ...u, view: v, answerCircle: '', chatEvent: '', tab: v === 'circle' && (u.tab === 'news' || u.tab === 'mem') ? 'cal' : u.tab })); window.scrollTo({ top: 0 }); };
   const openCreate = (cid?: string) => setModal(<CreateSheet circleId={cid || circle?.id} />);
   const pend = pendingItems(data).total;
   const move = (d: number) => setUi(u => {
@@ -198,8 +219,8 @@ function AppMain() {
           <button type="button" className={`morebtn ${view === 'more' || view === 'settings' ? 'on' : ''}`} onClick={() => goView('more')} aria-label="その他（通知・設定・ログアウト）">⋯</button>
         </div>
       </div></header>
-      <TabBar view={view} onGo={goView} onCreate={() => openCreate()} count={pend} />
-      <main className="wrap">
+      <TabBar view={view} onGo={goView} onCreate={() => openCreate()} count={pend} chat={chats ? Object.values(chats).reduce((s, c) => s + c.unread, 0) : 0} hidden={view === 'chat' && !!ui.chatEvent} />
+      <main className={`wrap ${view === 'chat' && ui.chatEvent ? 'in-room' : ''}`}>
         {mine.length === 0 && (view === 'my' || view === 'home') && (
           <div className="alert" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
             まだサークルに入っていません。招待リンクを押すか、「その他」→「サークルを追加」から参加・作成してください。
@@ -208,6 +229,9 @@ function AppMain() {
         {view === 'home' ? <HomeView key={homeKey} onGo={goView} />
           : view === 'my' ? <MyView ui={ui} setUi={setUi} move={move} />
           : view === 'week' ? <WeekBoard />
+          : view === 'chat' ? (ui.chatEvent
+            ? <ChatRoom key={ui.chatEvent} eventId={ui.chatEvent} onBack={() => { setUi(u => ({ ...u, chatEvent: '' })); refreshChats(); }} />
+            : <ChatList onOpen={id => { setUi(u => ({ ...u, chatEvent: id })); window.scrollTo({ top: 0 }); }} />)
           : view === 'answer' ? <AnswerView circleId={ui.answerCircle || undefined} onClear={() => setUi(u => ({ ...u, answerCircle: '' }))} />
           : view === 'more' ? <MoreView onGo={goView} onAddCircle={() => setModal(<AddCircle />)} />
           : view === 'settings' ? <SettingsView circle={circle!} tab={ui.tab === 'news' ? 'news' : 'mem'} setTab={t => setUi(u => ({ ...u, tab: t }))} onBack={() => goView('circle')} />
@@ -238,7 +262,7 @@ function stBadge(data: Data, eventId: string, closed: boolean) {
   return closed ? <span className="st none">締め切り</span> : <span className="st none">未回答</span>;
 }
 
-type UI = { answerCircle: string; view: View; circleId: string; tab: Tab; y: number; m: number; showMaybe: boolean; showPoll: boolean };
+type UI = { chatEvent: string; answerCircle: string; view: View; circleId: string; tab: Tab; y: number; m: number; showMaybe: boolean; showPoll: boolean };
 type ViewProps = { ui: UI; setUi: React.Dispatch<React.SetStateAction<UI>>; move: (d: number) => void };
 
 function pollCandidates(data: Data, polls: Data['polls'], withSub: boolean, open: (n: ReactNode) => void): Item[] {
@@ -310,7 +334,7 @@ function CircleView({ circle, ui, setUi, move, onCreate }: ViewProps & { circle:
         </div>
         <div className="cc-actions">
           {role !== 'guest' && <button className="btn primary" onClick={() => onCreate(circle.id)}>＋ このサークルで予定を作る</button>}
-          <button className="btn" onClick={() => setUi(u => ({ ...u, view: 'answer', answerCircle: circle.id }))}>💬 このサークルの回答（{pendingItems(data, circle.id).total}件）</button>
+          <button className="btn" onClick={() => setUi(u => ({ ...u, view: 'answer', answerCircle: circle.id }))}>✅ このサークルの回答（{pendingItems(data, circle.id).total}件）</button>
         </div>
       </section>
       <div className="tabs" role="tablist">
