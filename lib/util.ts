@@ -38,9 +38,13 @@ export function waitlist(data: Data, eventId: string) {
 }
 export function isFull(data: Data, e: EventRow) { return !!e.capacity && yesCount(data, e.id) >= e.capacity; }
 export function rsvpClosed(e: EventRow) { return !!e.rsvp_by && new Date() > at(e.rsvp_by); }
+/** 割り勘：10円単位で切り上げ */
+export function splitFee(total: number, n: number) { return Math.ceil(total / n / 10) * 10; }
+/** 割り勘で、見込み人数より参加が少ないあいだは true（金額は「見込み」で表示） */
+export function feeByExpect(data: Data, e: EventRow) { return e.fee_type === 'split' && !!e.fee_expect && yesCount(data, e.id) < e.fee_expect; }
 export function feePer(data: Data, e: EventRow): number | null {
   if (e.fee_type === 'per') return e.fee_amount;
-  if (e.fee_type === 'split') { const n = yesCount(data, e.id); return n ? Math.ceil(e.fee_amount / n / 10) * 10 : null; }
+  if (e.fee_type === 'split') { const n = Math.max(yesCount(data, e.id), e.fee_expect || 0); return n ? splitFee(e.fee_amount, n) : null; }
   return null;
 }
 

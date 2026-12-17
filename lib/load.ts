@@ -113,6 +113,7 @@ export async function signInWithDiscord(next = '/') {
 export function migrationHint(msg: string): string | null {
   const m = msg || '';
   if (/poll_options_slot_time/.test(m)) return '0016_free_times.sql';
+  if (/fee_expect/.test(m)) return '0020_fee_expect.sql';
   const missing = /schema cache|does not exist|Could not find/i.test(m);
   if (!missing) return null;
   const files: [RegExp, string][] = [

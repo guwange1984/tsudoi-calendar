@@ -46,6 +46,7 @@ export type EventRow = {
   rsvp_by: string | null;
   fee_type: 'none' | 'per' | 'split';
   fee_amount: number;
+  fee_expect?: number | null;
   series_id: string | null;
   series_index: number;
   repeat_label: string;

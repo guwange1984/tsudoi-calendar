@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import type { Audience, EventRow, MovieCard } from '@/lib/types';
 import {
-  AUDIENCE_ALL, TIME_PRESETS, REACTIONS, REPEAT, at, audienceOf, audienceText, audienceUsers, busyOf, slotFor, canManage, circleVar, clashText, clashes, errMsg, feePer, fmt, gcalUrl, hm, isFull,
+  AUDIENCE_ALL, TIME_PRESETS, REACTIONS, REPEAT, at, audienceOf, audienceText, audienceUsers, busyOf, slotFor, canManage, circleVar, clashText, clashes, errMsg, feeByExpect, feePer, splitFee, fmt, gcalUrl, hm, isFull,
   iso, left, myStatus, nameOf, off, parse, responsesOf, rsvpClosed, tm, waitlist, yen, yesCount,
 } from '@/lib/util';
 import { ArmButton, Avatar, useApp } from './ctx';
@@ -49,6 +49,7 @@ export function EventModal({ id }: { id: string }) {
   const noans = audienceUsers(data, 'event', e).filter(u => !rs.some(r => r.user_id === u)).map(u => nameOf(data, u));
   const cl = clashes({ date: e.date, start: e.start_time, end: e.end_time }, busyOf(data), e.id);
   const per = feePer(data, e);
+  const byExp = feeByExpect(data, e);
   const yesList = rs.filter(r => r.status === 'yes').map(r => r.user_id);
   const paid = new Set(extra.payments.map(p => p.user_id));
   const series = e.series_id ? data.events.filter(x => x.series_id === e.series_id && x.date >= e.date).length : 0;
@@ -119,7 +120,7 @@ export function EventModal({ id }: { id: string }) {
         <div><span className="ic" aria-hidden>👥</span><span className="aud-chip">{e.audience_all ? 'サークルのみんな' : `🔒 ${audienceText(data, 'event', e)}（${audienceUsers(data, 'event', e).length}人）`}</span></div>
         {e.capacity && <div><span className="ic" aria-hidden>🎟</span><span>定員 {yes}/{e.capacity}人{full ? '（満員）' : ''}{wl.length ? `・キャンセル待ち${wl.length}人` : ''}</span></div>}
         {e.rsvp_by && <div><span className="ic" aria-hidden>⏰</span><span>出欠の締め切り {fmt(e.rsvp_by)}{closed ? '（締め切りました）' : `（${left(at(e.rsvp_by))}）`}</span></div>}
-        {per !== null && <div><span className="ic" aria-hidden>💴</span><span>会費 1人 {yen(per)}</span></div>}
+        {per !== null && <div><span className="ic" aria-hidden>💴</span><span>会費 1人 {byExp ? `約${yen(per)}（${e.fee_expect}人集まった場合）` : yen(per)}</span></div>}
         <div className="muted small"><span className="ic" aria-hidden>✏️</span><span>作成：{nameOf(data, e.created_by)}</span></div>
       </div>
       {e.capacity && <div className={`capbar ${full ? 'full' : ''}`}><i style={{ width: `${Math.min(100, (yes / e.capacity) * 100)}%` }} /></div>}
@@ -165,8 +166,12 @@ export function EventModal({ id }: { id: string }) {
         <section className="sec"><h3>会費</h3>
           <div className="fee">
             <div>
-              <span className="big">{per !== null ? `1人 ${yen(per)}` : '参加者が決まると計算されます'}</span>
-              {e.fee_type === 'split' && <div className="muted" style={{ fontSize: 13 }}>合計 {yen(e.fee_amount)} を参加 {yes}人で割り勘（10円単位で切り上げ）</div>}
+              <span className="big">{per === null ? '参加者が決まると計算されます' : byExp ? `1人 約${yen(per)}` : `1人 ${yen(per)}`}</span>
+              {e.fee_type === 'split' && (byExp ? (
+                <div className="muted" style={{ fontSize: 13 }}>合計 {yen(e.fee_amount)} を、参加見込み <b>{e.fee_expect}人</b>（いま参加 {yes}人）で割り勘したときの金額です。人数が増えると安くなります。</div>
+              ) : (
+                <div className="muted" style={{ fontSize: 13 }}>合計 {yen(e.fee_amount)} を参加 {yes}人で割り勘（10円単位で切り上げ）</div>
+              ))}
             </div>
             {mv === 'yes' && <div>あなた：{paid.has(data.meId) ? <span className="st yes">支払い済み</span> : <span className="st todo">未払い</span>}</div>}
             {mgr && yesList.length > 0 && (
@@ -250,6 +255,7 @@ export function EventForm({ circleId, edit, date, card }: { circleId: string; ed
     rsvpBy: edit?.rsvp_by || '',
     feeType: edit?.fee_type || 'none',
     fee: edit?.fee_amount ? String(edit.fee_amount) : '',
+    feeExp: edit?.fee_expect ? String(edit.fee_expect) : '',
     syncSeries: true,
   });
   const [aud, setAud] = useState<Audience>(edit ? audienceOf(data, 'event', edit) : { ...AUDIENCE_ALL });
@@ -274,9 +280,12 @@ export function EventForm({ circleId, edit, date, card }: { circleId: string; ed
     const cap = parseInt(f.cap, 10);
     const fee = parseInt(f.fee, 10);
     const feeType = f.feeType !== 'none' && fee > 0 ? f.feeType : 'none';
+    const feeExp = feeType === 'split' ? parseInt(f.feeExp, 10) : NaN;
     const row = {
       type: f.type, title: f.title.trim(), start_time: start, end_time: end, place: f.place.trim(), description: f.desc.trim(),
       capacity: cap > 0 ? cap : null, fee_type: feeType, fee_amount: feeType === 'none' ? 0 : fee,
+      // 0020を実行していなくても動くように、使うとき（と、消すとき）だけ送る
+      ...(feeExp > 0 ? { fee_expect: Math.min(feeExp, 500) } : edit?.fee_expect ? { fee_expect: null } : {}),
       slot: slotFor(start, end), audience_all: aud.all,
       ...(card ? { movie_card_id: card.id } : {}),
     };
@@ -379,6 +388,18 @@ export function EventForm({ circleId, edit, date, card }: { circleId: string; ed
             </label>
             <label>金額（円）<input type="number" id="f-fee" min={0} step={100} inputMode="numeric" value={f.fee} onChange={e => set('fee')(e.target.value)} placeholder="例：4000" /></label>
           </div>
+          {f.feeType === 'split' && (() => {
+            const total = parseInt(f.fee, 10); const n = parseInt(f.feeExp, 10);
+            return (
+              <div className="g2">
+                <label>参加見込み（人）<input type="number" id="f-feeexp" min={1} max={500} inputMode="numeric" value={f.feeExp} onChange={e => set('feeExp')(e.target.value)} placeholder="例：8" /></label>
+                <p className="muted" style={{ margin: 0, fontSize: 12, alignSelf: 'end' }}>
+                  {total > 0 && n > 0 ? `${n}人集まったら 1人 約${splitFee(total, n).toLocaleString()}円。` : ''}
+                  見込みを入れると、参加が少ないうちは見込みの人数で割った金額を出します。
+                </p>
+              </div>
+            );
+          })()}
           <p className="muted" style={{ margin: 0, fontSize: 12 }}>定員を超えて「参加」を押した人は、自動でキャンセル待ちになります。</p>
         </div>
       </details>
