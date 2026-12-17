@@ -150,6 +150,8 @@ export function errMsg(e: unknown) {
     return '通信できませんでした。電波のよいところで、もう一度押してください。';
   }
   if (/poll_options_slot_time/.test(m)) return 'データベースの更新（supabase/migrations/0016_free_times.sql）がまだのため、この時刻では保存できません。管理者に伝えてください。';
+  if (/fee_expect/.test(m)) return 'データベースの更新（supabase/migrations/0020_fee_expect.sql）がまだのため、参加見込みを保存できません。管理者に伝えてください。';
+  if (/ゲストの役割は変えられません|役割が正しくありません/.test(m)) return 'データベースの更新（supabase/migrations/0021_guest_role.sql）がまだのため、ゲスト・メンバーの切り替えができません。';
   return m.replace(/^.*?ERROR:\s*/, '');
 }
 

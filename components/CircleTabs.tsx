@@ -108,6 +108,8 @@ export function MembersTab({ circle }: { circle: Circle }) {
                 <Avatar p={data.profiles[m.user_id]} />
                 <span className="nm">{nameOf(data, m.user_id)}{m.user_id === data.meId && <span className="muted">（あなた）</span>}</span>
                 <span className={`role ${m.role}`}>{m.role === 'admin' ? '管理者' : m.role === 'guest' ? 'ゲスト' : 'メンバー'}</span>
+                {adm && m.role === 'guest' && <ArmButton className="btn sm ghost" armedLabel="もう一度押すと変更" onConfirm={() => rpc('set_member_role', { p_circle: circle.id, p_user: m.user_id, p_role: 'member' }, `${nameOf(data, m.user_id)}さんをメンバーにしました`)}>メンバーにする</ArmButton>}
+                {adm && m.role === 'member' && <ArmButton className="btn sm ghost" armedLabel="もう一度押すと変更" onConfirm={() => rpc('set_member_role', { p_circle: circle.id, p_user: m.user_id, p_role: 'guest' }, `${nameOf(data, m.user_id)}さんをゲストにしました`)}>ゲストにする</ArmButton>}
                 {adm && m.role !== 'guest' && <button className="btn sm ghost" onClick={() => rpc('set_member_role', { p_circle: circle.id, p_user: m.user_id, p_role: m.role === 'admin' ? 'member' : 'admin' }, '役割を変えました')}>{m.role === 'admin' ? 'メンバーにする' : '管理者にする'}</button>}
                 {adm && m.role !== 'admin' && <ArmButton armedLabel="もう一度押すと追放" onConfirm={() => rpc('kick_member', { p_circle: circle.id, p_user: m.user_id }, `${nameOf(data, m.user_id)}さんをサークルから追放しました`)}>追放</ArmButton>}
               </div>
@@ -115,6 +117,7 @@ export function MembersTab({ circle }: { circle: Circle }) {
           })}
         </div>
         {role === 'admin' && <p className="hint">追放した人は、このサークルの予定や投票が見られなくなり、出欠の回答も消えます。再参加を防ぎたいときは、招待リンクも新しく発行してください。管理者を追放するときは、先に「メンバーにする」を押してください。</p>}
+        {role === 'admin' && <p className="hint">「ゲストにする」と、その人が入っているグループ向けの予定・都合を聞くだけが見えるようになり、できるのは答えることだけになります。「メンバーにする」と、サークルの予定がすべて見えるようになります。</p>}
       </section>
       <GroupsPanel circle={circle} />
         {role === 'admin' && secret && (
