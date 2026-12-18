@@ -119,6 +119,8 @@ export type ReminderPrefs = {
   day_of: boolean;
   hour_before: boolean;
   poll_deadline: boolean;
+  /** チャットの新しい書き込み（0023 より前はない） */
+  chat_push?: boolean;
 };
 
 export type Notification = { id: string; circle_id: string; body: string; created_at: string; sent_at: string | null };

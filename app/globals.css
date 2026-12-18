@@ -969,7 +969,7 @@ table.matrix td.best.vo{background:var(--yes-soft)}
 .chat-ic{font-size:22px}
 .chat-what{display:grid;min-width:0;gap:1px}
 .chat-t{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
-.chat-t b{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chat-t b{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .chat-t small,.chat-sub{font-size:12px;color:var(--muted);flex:none}
 .chat-row .dot,.chat-head .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--cc);margin-right:4px}
 .chat-last{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1033,3 +1033,10 @@ main.in-room{padding-bottom:0}
   .chat-head{top:0}
   .chat-room{padding-bottom:120px}
 }
+
+.chat-fold{display:grid;gap:8px}
+.chat-fold>summary{cursor:pointer;font-size:15px;font-weight:600;color:var(--muted);padding:6px 0;list-style:revert}
+.chat-fold[open]>summary{margin-bottom:8px}
+.chat-compose .cbar.edit{background:var(--maybe-soft)}
+.chat-row,.chat-what,.chat-t,.chat-last,.chat-sub{min-width:0}
+.chat-sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

@@ -200,6 +200,13 @@ export function NotifySettings() {
         ))}
       </section>
 
+      {prefs.chat_push !== undefined && (
+        <section className="nbox">
+          <h3>💬 チャット</h3>
+          <label className="switch"><span>新しい書き込み<small>参加・未定と答えた予定、作った予定、書き込んだことがあるチャットに新しい書き込みがあったとき（同じチャットは5分に1回まで）</small></span><input type="checkbox" checked={!!prefs.chat_push} onChange={e => save({ chat_push: e.target.checked })} /><i aria-hidden /></label>
+        </section>
+      )}
+
       {devices && (
         <section className="nbox">
           <h3>📱 通知を受け取る端末（{devices.length}台）</h3>

@@ -8,7 +8,7 @@ import { EventModal } from './EventParts';
 export const MSG_STAMPS = ['👍', '🎉', '😂', '🙏', '👀', '🔥'];
 const MAX_LEN = 2000;
 
-export type ChatMsg = { id: string; event_id: string; user_id: string; body: string; created_at: string; reply_to?: string | null; image_path?: string | null };
+export type ChatMsg = { id: string; event_id: string; user_id: string; body: string; created_at: string; reply_to?: string | null; image_path?: string | null; edited_at?: string | null };
 type Reaction = { comment_id: string; user_id: string; emoji: string };
 
 const hhmm = (s: string) => { const d = new Date(s); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
@@ -62,8 +62,15 @@ export function ChatList({ onOpen }: { onOpen: (eventId: string) => void }) {
     .map(c => ({ c, e: data.events.find(x => x.id === c.event_id) }))
     .filter((r): r is { c: ChatSum; e: NonNullable<typeof r.e> } => !!r.e);
   const today = iso(new Date());
-  const withMsg = rows.filter(r => r.c.total > 0).sort((a, b) => (b.c.unread > 0 ? 1 : 0) - (a.c.unread > 0 ? 1 : 0) || (b.c.last_at || '').localeCompare(a.c.last_at || ''));
-  const quiet = rows.filter(r => r.c.total === 0 && r.e.date >= today).sort((a, b) => (a.e.date + (a.e.start_time || '')).localeCompare(b.e.date + (b.e.start_time || '')));
+  const byLast = (a: (typeof rows)[number], b: (typeof rows)[number]) => (b.c.unread > 0 ? 1 : 0) - (a.c.unread > 0 ? 1 : 0) || (b.c.last_at || '').localeCompare(a.c.last_at || '');
+  // 書き込みがある予定：これからの予定と、終わった予定（終わったものはたたんでおく。未読があるものは上に出す）
+  const withMsg = rows.filter(r => r.c.total > 0 && (r.e.date >= today || r.c.unread > 0)).sort(byLast);
+  const past = rows.filter(r => r.c.total > 0 && r.e.date < today && r.c.unread === 0).sort(byLast);
+  // 書き込みがまだの予定：毎週の予定などは、次の1回だけ
+  const seen = new Set<string>();
+  const quiet = rows.filter(r => r.c.total === 0 && r.e.date >= today)
+    .sort((a, b) => (a.e.date + (a.e.start_time || '')).localeCompare(b.e.date + (b.e.start_time || '')))
+    .filter(r => { const k = r.e.series_id || r.e.id; if (seen.has(k)) return false; seen.add(k); return true; });
   const row = ({ c, e }: (typeof rows)[number]) => {
     const circle = data.circles.find(x => x.id === e.circle_id);
     return (
@@ -81,13 +88,19 @@ export function ChatList({ onOpen }: { onOpen: (eventId: string) => void }) {
   return (
     <>
       <section className="headrow"><div><h1>チャット</h1><p className="muted">参加する予定と、最近書き込みがあった予定のチャットです。</p></div></section>
-      {withMsg.length === 0 && quiet.length === 0 && <p className="muted empty-box">まだチャットはありません。予定を開いて「チャットを開く」から書き込めます。</p>}
+      {withMsg.length === 0 && quiet.length === 0 && past.length === 0 && <p className="muted empty-box">まだチャットはありません。予定を開いて「チャットを開く」から書き込めます。</p>}
       {withMsg.length > 0 && <div className="chat-list">{withMsg.map(row)}</div>}
       {quiet.length > 0 && (
-        <>
-          <h2 className="chat-h2">書き込みがまだの予定</h2>
+        <details className="chat-fold" open={withMsg.length === 0}>
+          <summary>書き込みがまだの予定（{quiet.length}）</summary>
           <div className="chat-list">{quiet.map(row)}</div>
-        </>
+        </details>
+      )}
+      {past.length > 0 && (
+        <details className="chat-fold">
+          <summary>終わった予定（{past.length}）</summary>
+          <div className="chat-list">{past.map(row)}</div>
+        </details>
       )}
     </>
   );
@@ -102,6 +115,7 @@ export function ChatRoom({ eventId, onBack }: { eventId: string; onBack: () => v
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [text, setText] = useState('');
   const [replyTo, setReplyTo] = useState<ChatMsg | null>(null);
+  const [editing, setEditing] = useState<ChatMsg | null>(null);
   const [file, setFile] = useState<{ f: File; url: string } | null>(null);
   const [sending, setSending] = useState(false);
   const [menu, setMenu] = useState<ChatMsg | null>(null);
@@ -155,7 +169,7 @@ export function ChatRoom({ eventId, onBack }: { eventId: string; onBack: () => v
     if (!msgs) return;
     tour('chat', [
       { sel: '.chat-compose', text: 'ここから書き込みます。改行もできます。左のボタンで画像も送れます。' },
-      ...(msgs.length ? [{ sel: '.chat-msg', text: '書き込みを長押し（パソコンは右クリック）すると、スタンプ・返信・コピー・削除ができます。' }] : []),
+      ...(msgs.length ? [{ sel: '.chat-msg', text: '書き込みを長押し（パソコンは右クリック）すると、スタンプ・返信・編集・コピー・削除ができます。' }] : []),
     ]);
   }, [msgs === null]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -172,7 +186,31 @@ export function ChatRoom({ eventId, onBack }: { eventId: string; onBack: () => v
     if (file) URL.revokeObjectURL(file.url);
     setFile({ f, url: URL.createObjectURL(f) });
   }
+  async function saveEdit() {
+    if (!editing || sending) return;
+    const body = text.replace(/\s+$/, '');
+    if (!body.trim() && !editing.image_path) return toast('文章を入れてください（消したいときは「削除する」を使ってください）');
+    if (body.length > MAX_LEN) return toast(`${MAX_LEN}文字までです（いま${body.length}文字）`);
+    setSending(true);
+    const { error } = await supabase().from('event_comments').update({ body }).eq('id', editing.id);
+    setSending(false);
+    if (error) return toast(/permission denied/i.test(error.message) ? '書き込みの編集は、データベースの更新（supabase/migrations/0023_chat_edit_push.sql）のあとで使えます' : errMsg(error));
+    setEditing(null); setText('');
+    if (taRef.current) taRef.current.style.height = '';
+    toast('直しました');
+    load();
+  }
+  function startEdit(m: ChatMsg) {
+    setMenu(null); setReplyTo(null);
+    if (file) { URL.revokeObjectURL(file.url); setFile(null); }
+    setEditing(m); setText(m.body);
+    setTimeout(() => {
+      const ta = taRef.current;
+      if (ta) { ta.focus(); ta.style.height = ''; ta.style.height = `${Math.min(ta.scrollHeight, 160)}px`; }
+    }, 50);
+  }
   async function send() {
+    if (editing) return saveEdit();
     const body = text.replace(/\s+$/, '');
     if ((!body.trim() && !file) || sending) return;
     if (body.length > MAX_LEN) return toast(`${MAX_LEN}文字までです（いま${body.length}文字）`);
@@ -259,7 +297,7 @@ export function ChatRoom({ eventId, onBack }: { eventId: string; onBack: () => v
         onContextMenu={ev => { ev.preventDefault(); setMenu(m); }}>
         <Avatar p={data.profiles[m.user_id]} size={36} />
         <div className="bubble">
-          <div className="who"><b>{nameOf(data, m.user_id)}</b><small>{hhmm(m.created_at)}</small>
+          <div className="who"><b>{nameOf(data, m.user_id)}</b><small>{hhmm(m.created_at)}{m.edited_at ? '（編集済み）' : ''}</small>
             <button type="button" className="mbtn" aria-label="スタンプ・返信など" onClick={() => setMenu(m)}>⋯</button>
           </div>
           {m.reply_to !== undefined && m.reply_to !== null && (
@@ -304,6 +342,12 @@ export function ChatRoom({ eventId, onBack }: { eventId: string; onBack: () => v
       </div>
 
       <div className="chat-compose">
+        {editing && (
+          <div className="cbar edit">
+            <span>✏️ 書き込みを直しています</span>
+            <button type="button" aria-label="編集をやめる" onClick={() => { setEditing(null); setText(''); if (taRef.current) taRef.current.style.height = ''; }}>×</button>
+          </div>
+        )}
         {replyTo && (
           <div className="cbar">
             <span>↩ <b>{nameOf(data, replyTo.user_id)}</b> への返信：{previewText(replyTo.body, replyTo.image_path).slice(0, 40)}</span>
@@ -317,12 +361,12 @@ export function ChatRoom({ eventId, onBack }: { eventId: string; onBack: () => v
           </div>
         )}
         <div className="crow">
-          <button type="button" className="cimg" aria-label="画像を添付" onClick={() => fileIn.current?.click()} disabled={sending}>🖼️</button>
+          <button type="button" className="cimg" aria-label="画像を添付" onClick={() => fileIn.current?.click()} disabled={sending || !!editing}>🖼️</button>
           <input ref={fileIn} type="file" accept="image/*" hidden onChange={pick} />
           <textarea ref={taRef} rows={1} placeholder="メッセージを書く" value={text} maxLength={MAX_LEN}
             onChange={ev => { setText(ev.target.value); ev.target.style.height = ''; ev.target.style.height = `${Math.min(ev.target.scrollHeight, 160)}px`; }}
             onKeyDown={ev => { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); send(); } }} />
-          <button type="button" className="csend" aria-label="送信" onClick={send} disabled={sending || (!text.trim() && !file)}>{sending ? '…' : '➤'}</button>
+          <button type="button" className="csend" aria-label="送信" onClick={send} disabled={sending || (!text.trim() && !file && !editing?.image_path)}>{sending ? '…' : editing ? '✓' : '➤'}</button>
         </div>
       </div>
 
@@ -330,7 +374,8 @@ export function ChatRoom({ eventId, onBack }: { eventId: string; onBack: () => v
         <div className="sheet-bg" onClick={ev => { if (ev.target === ev.currentTarget) setMenu(null); }}>
           <div className="sheet" role="dialog" aria-label="書き込みの操作">
             <div className="sheet-stamps">{MSG_STAMPS.map(s => <button key={s} type="button" onClick={() => stamp(menu, s)} aria-label={`スタンプ ${s}`}>{s}</button>)}</div>
-            <button type="button" className="sheet-row" onClick={() => { setReplyTo(menu); setMenu(null); setTimeout(() => taRef.current?.focus(), 50); }}>↩ 返信する</button>
+            <button type="button" className="sheet-row" onClick={() => { setEditing(null); if (editing) setText(''); setReplyTo(menu); setMenu(null); setTimeout(() => taRef.current?.focus(), 50); }}>↩ 返信する</button>
+            {menu.user_id === data.meId && <button type="button" className="sheet-row" onClick={() => startEdit(menu)}>✏️ 編集する</button>}
             {menu.body && <button type="button" className="sheet-row" onClick={() => copy(menu)}>⧉ コピーする</button>}
             {canDelete(menu) && <button type="button" className="sheet-row danger" onClick={() => remove(menu)}>🗑 削除する<small>{menu.user_id === data.meId ? '' : '（管理者・作成者として）'}</small></button>}
             <button type="button" className="sheet-row muted" onClick={() => setMenu(null)}>キャンセル</button>
