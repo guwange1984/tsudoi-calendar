@@ -31,19 +31,39 @@ export function previewText(body: string | null | undefined, image?: boolean | s
   return b || (image ? '📷 画像' : '');
 }
 
-/** 画像を小さくしてから送る（長い辺を1600pxに。GIFはそのまま） */
+/* ---------- 画像の大きさの上限 ---------- */
+const MB = 1024 * 1024;
+/** 選べる元の画像の上限（これより大きいものは選んだ時点で断る） */
+const MAX_PICK = 20 * MB;
+/** GIFは縮められないので、元の大きさで上限をかける */
+const MAX_GIF = 2 * MB;
+/** 縮めたあとの目標（これを超えたら画質と大きさを下げて作り直す） */
+const TARGET = 1 * MB;
+/** 送れる上限（データベース側の上限と同じ。0024で設定） */
+const MAX_SEND = 2 * MB;
+const mbText = (n: number) => `${(n / MB).toFixed(1)}MB`;
+
+/** 画像を小さくしてから送る（長い辺を1600pxに。1MBを超えたら画質と大きさを下げて作り直す。GIFはそのまま） */
 async function shrink(file: File): Promise<Blob> {
   if (file.type === 'image/gif') return file;
   try {
     const url = URL.createObjectURL(file);
     const img = await new Promise<HTMLImageElement>((ok, ng) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ng; i.src = url; });
-    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
-    const c = document.createElement('canvas');
-    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
-    c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
     URL.revokeObjectURL(url);
-    const out = await new Promise<Blob | null>(ok => c.toBlob(ok, 'image/jpeg', 0.85));
-    return out || file;
+    let best: Blob | null = null;
+    for (const [side, q] of [[1600, 0.85], [1600, 0.72], [1280, 0.7], [1024, 0.65]] as const) {
+      const k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+      const g = c.getContext('2d')!;
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); // 透明な部分を白に（JPEGで黒くならないように）
+      g.drawImage(img, 0, 0, c.width, c.height);
+      const out = await new Promise<Blob | null>(ok => c.toBlob(ok, 'image/jpeg', q));
+      if (!out) break;
+      best = out;
+      if (out.size <= TARGET) break;
+    }
+    return best || file;
   } catch { return file; }
 }
 
@@ -183,6 +203,8 @@ export function ChatRoom({ eventId, onBack }: { eventId: string; onBack: () => v
     ev.target.value = '';
     if (!f) return;
     if (!/^image\//.test(f.type)) return toast('画像のファイルを選んでください');
+    if (f.size > MAX_PICK) return toast(`画像が大きすぎます（${mbText(f.size)}）。${mbText(MAX_PICK)}までの画像を選んでください`);
+    if (f.type === 'image/gif' && f.size > MAX_GIF) return toast(`GIFは${mbText(MAX_GIF)}までです（いま${mbText(f.size)}）`);
     if (file) URL.revokeObjectURL(file.url);
     setFile({ f, url: URL.createObjectURL(f) });
   }
@@ -221,11 +243,11 @@ export function ChatRoom({ eventId, onBack }: { eventId: string; onBack: () => v
     try {
       if (file) {
         const blob = await shrink(file.f);
-        if (blob.size > 5 * 1024 * 1024) { toast('画像が大きすぎます（5MBまで）'); return; }
+        if (blob.size > MAX_SEND) { toast(`画像が大きすぎて送れません（小さくしても${mbText(blob.size)}。${mbText(MAX_SEND)}まで）`); return; }
         const ext = blob.type === 'image/gif' ? 'gif' : blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
         image_path = `${eventId}/${crypto.randomUUID()}.${ext}`;
         const up = await sb.storage.from('chat').upload(image_path, blob, { contentType: blob.type || 'image/jpeg' });
-        if (up.error) { toast(`画像を送れませんでした：${errMsg(up.error)}`); return; }
+        if (up.error) { toast(/exceeded|too large|payload/i.test(up.error.message) ? `画像が大きすぎて送れません（${mbText(MAX_SEND)}まで）` : `画像を送れませんでした：${errMsg(up.error)}`); return; }
       }
       const row: Record<string, unknown> = { event_id: eventId, user_id: data.meId, body };
       if (image_path) row.image_path = image_path;
