@@ -1040,3 +1040,10 @@ main.in-room{padding-bottom:0}
 .chat-compose .cbar.edit{background:var(--maybe-soft)}
 .chat-row,.chat-what,.chat-t,.chat-last,.chat-sub{min-width:0}
 .chat-sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* 閉じるボタンは、下にスクロールしても上に残す（Discordなどアプリの中のブラウザで、上が隠れても押せるように） */
+.mclose{position:sticky;top:0;justify-self:end;margin:-8px -4px -48px auto;flex:none;background:var(--surface);border:1px solid var(--line);box-shadow:0 2px 8px rgb(0 0 0 / .15);width:36px;height:36px;font-size:20px}
+@media (max-width:760px){
+  /* アプリの中のブラウザは、画面の上下にボタンが重なるので、シートを少し低めにする */
+  .modal{max-height:min(92vh,calc(100dvh - 130px))}
+}

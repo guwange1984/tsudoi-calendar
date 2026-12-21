@@ -98,6 +98,34 @@ function AppMain() {
     return () => document.removeEventListener('visibilitychange', onFocus);
   }, [reload]);
   useEffect(() => { store('tsudoi-ui', { view: ui.view, circleId: ui.circleId }); }, [ui.view, ui.circleId]);
+  // スマホの「戻る」（Discordの中のブラウザの「＜」など）で、開いている画面を閉じられるようにする
+  const histPushed = useRef(false);
+  const hasModal = !!modal;
+  useEffect(() => {
+    if (hasModal && !histPushed.current) {
+      histPushed.current = true;
+      window.history.pushState({ tsudoiModal: true }, '');
+    } else if (!hasModal && histPushed.current) {
+      histPushed.current = false;
+      if (window.history.state?.tsudoiModal) window.history.back();
+    }
+  }, [hasModal]);
+  useEffect(() => {
+    const onPop = () => {
+      if (!histPushed.current) return;
+      histPushed.current = false;
+      if (guard.current && !guard.current()) {
+        // 閉じない（送っていない回答の確認など）ときは、戻る前の状態に戻す
+        histPushed.current = true;
+        window.history.pushState({ tsudoiModal: true }, '');
+        return;
+      }
+      guard.current = null;
+      setModal(null);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') requestClose(); };
     document.addEventListener('keydown', onKey);
