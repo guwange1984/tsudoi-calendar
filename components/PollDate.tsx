@@ -265,7 +265,11 @@ export function AnswerMatrix({ p, best }: { p: Poll; best?: string }) {
     }
     return { v: votes.find(x => x.option_id === o.id && x.user_id === u)?.value as Val | undefined, carried: false };
   };
-  const rows = [...people].sort((a, b) => (a === data.meId ? -1 : b === data.meId ? 1 : 0));
+  // 1つも答えていない人は表に出さない（だれが未記入かは、下の「未記入」に出る）。自分は下書きがあれば出す
+  const rows = [...people]
+    .filter(u => opts.some(o => !!cell(o, u).v))
+    .sort((a, b) => (a === data.meId ? -1 : b === data.meId ? 1 : 0));
+  if (rows.length === 0) return <div className="sec"><p className="muted" style={{ margin: 0 }}>まだだれも答えていません。</p></div>;
   const anyCarried = opts.some(o => rows.some(u => cell(o, u).carried));
   return (
     <div className="sec">
