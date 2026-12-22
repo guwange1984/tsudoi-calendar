@@ -9,7 +9,9 @@ import { PollCard } from './PollParts';
 import { PersonalModal } from './Personal';
 
 type Kind = 'ev' | 'vc' | 'poll' | 'mine';
-type Row = { key: string; kind: Kind; date: string; start: string | null; end: string | null; title: string; badge?: string; onOpen: () => void };
+type Row = { key: string; kind: Kind; date: string; start: string | null; end: string | null; title: string; badge?: string; st?: 'yes' | 'maybe' | 'no' | 'wait'; onOpen: () => void };
+// 出欠の印は「回答」の画面と同じ記号と色にする
+const ST_TAG = { yes: '○ 参加', maybe: '△ 未定', no: '× 不参加', wait: '⏳ キャンセル待ち' } as const;
 const KIND_LABEL: Record<Kind, string> = { ev: 'イベント', vc: 'ボイスチャット', poll: '都合を聞く候補', mine: '自分の予定' };
 const KIND_ICON: Record<Kind, string> = { ev: '🎬', vc: '🎧', poll: '🗳️', mine: '🔒' };
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
@@ -41,7 +43,7 @@ export function CircleMonth({ circle, y, m, onMove }: { circle: Circle; y: numbe
     const v = myStatus(data, e.id);
     rows.push({
       key: e.id, kind: e.type === 'vc' ? 'vc' : 'ev', date: e.date, start: e.start_time, end: e.end_time, title: e.title,
-      badge: v === 'yes' ? '参加' : v === 'maybe' ? '未定' : v === 'no' ? '不参加' : v === 'wait' ? 'キャンセル待ち' : undefined,
+      st: v === 'yes' || v === 'maybe' || v === 'no' || v === 'wait' ? v : undefined,
       onOpen: () => open(<EventModal id={e.id} />),
     });
   }
@@ -59,7 +61,7 @@ export function CircleMonth({ circle, y, m, onMove }: { circle: Circle; y: numbe
       const v = myStatus(data, e.id);
       if (v !== 'yes' && v !== 'maybe' && v !== 'wait') continue;
       const cn = data.circles.find(c => c.id === e.circle_id)?.name || '';
-      rows.push({ key: e.id, kind: 'mine', date: e.date, start: e.start_time, end: e.end_time, title: `${e.title}（${cn}）`, badge: v === 'yes' ? '参加' : v === 'maybe' ? '未定' : '待ち', onOpen: () => open(<EventModal id={e.id} />) });
+      rows.push({ key: e.id, kind: 'mine', date: e.date, start: e.start_time, end: e.end_time, title: `${e.title}（${cn}）`, st: v, onOpen: () => open(<EventModal id={e.id} />) });
     }
   }
   const shown = rows.filter(r => filter === 'all' || r.kind === filter || r.kind === 'mine');
@@ -80,7 +82,9 @@ export function CircleMonth({ circle, y, m, onMove }: { circle: Circle; y: numbe
       <button key={r.key} type="button" className={`day-row k-${r.kind}`} onClick={r.onOpen}>
         <span className="ic" aria-hidden>{KIND_ICON[r.kind]}</span>
         <span className="tx"><b>{r.title}</b><small>{r.start ? tm(r.start, r.end) : '時間未定'}{cl.length > 0 && <span className="clash-mark">・自分の予定と重なる</span>}</small></span>
-        <span className={`kind-tag k-${r.kind}`}>{r.badge || KIND_LABEL[r.kind]}</span>
+        {r.st ? <span className={`kind-tag rsvp-tag st ${r.st}`}>{ST_TAG[r.st]}</span>
+          : (r.kind === 'ev' || r.kind === 'vc') ? <span className="kind-tag rsvp-tag none">未回答</span>
+          : <span className={`kind-tag k-${r.kind}`}>{r.badge || KIND_LABEL[r.kind]}</span>}
         <span className="chev" aria-hidden>›</span>
       </button>
     );

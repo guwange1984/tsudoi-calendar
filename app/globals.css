@@ -1117,3 +1117,10 @@ table.matrix th:first-child,table.matrix td:first-child{white-space:normal;overf
 .ed-add{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .ed-add select{flex:1;min-width:160px}
 .ed-add .check{width:100%;font-size:13px}
+/* みんなの予定：出欠の印（「回答」と同じ ○△× と色） */
+.kind-tag.rsvp-tag{font-size:12.5px;font-weight:700;padding:3px 10px;border:1.5px solid currentColor}
+.kind-tag.rsvp-tag.yes{background:var(--yes-soft);color:var(--yes)}
+.kind-tag.rsvp-tag.maybe{background:var(--maybe-soft);color:var(--maybe)}
+.kind-tag.rsvp-tag.no{background:var(--no-soft);color:var(--no)}
+.kind-tag.rsvp-tag.wait{background:var(--wait-soft);color:var(--wait)}
+.kind-tag.rsvp-tag.none{background:transparent;color:var(--muted);border-style:dashed;font-weight:600}
