@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import type { Data } from '@/lib/types';
-import { answerState, answered, isGuestIn, busyOf, circleVar, clashes, errMsg, fmt, fmtDT, myCircles, myStatus, off, optionsOf, rsvpClosed, rsvpPending, tm, votingClosed, waitlist } from '@/lib/util';
+import { answerState, answered, isGuestIn, busyOf, circleVar, eventIcon, clashes, errMsg, fmt, fmtDT, myCircles, myStatus, off, optionsOf, rsvpClosed, rsvpPending, tm, votingClosed, waitlist } from '@/lib/util';
 import { supabase } from '@/lib/supabase/client';
 import { AnswerScreen } from './Answer';
 import { Avatar, useApp, type View } from './ctx';
@@ -122,7 +122,7 @@ export function HomeView({ onGo }: { onGo: (v: View) => void }) {
           return (
             <div key={e.id} className="up-item">
             <button type="button" className="up-row" onClick={() => open(<EventModal id={e.id} />)}>
-              <span className="up-ic" aria-hidden>{e.type === 'vc' ? '🎧' : '🎬'}</span>
+              <span className="up-ic" aria-hidden>{eventIcon(e)}</span>
               <span className="what"><b>{e.title}</b><small>{fmt(e.date)} {e.start_time ? tm(e.start_time, e.end_time) : '時間未定'}・<i className="dot" style={circleVar(c.color)} />{c.name}{e.series_id ? `・${e.repeat_label || '繰り返し'}` : ''}</small></span>
               {v === 'yes' ? <span className="st yes">○ 参加</span> : v === 'maybe' ? <span className="st maybe">△ 未定</span> : <span className="st wait">待ち {waitlist(data, e.id).indexOf(data.meId) + 1}番目</span>}
             </button>

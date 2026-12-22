@@ -54,6 +54,8 @@ export type EventRow = {
   slot: number | null;
   audience_all: boolean;
   movie_card_id?: string | null;
+  /** 選んだアイコン（0029 より前・未選択は null） */
+  icon?: string | null;
 };
 
 export type Response = { event_id: string; user_id: string; status: Status; updated_at: string };

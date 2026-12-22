@@ -1,7 +1,7 @@
 'use client';
 import { useRef, useState } from 'react';
 import type { Circle } from '@/lib/types';
-import { busyOf, clashes, fmt, hm, iso, myCircles, myStatus, off, optionWhen, optionsOf, parse, tm, votingClosed } from '@/lib/util';
+import { busyOf, clashes, eventIcon, fmt, hm, iso, myCircles, myStatus, off, optionWhen, optionsOf, parse, tm, votingClosed } from '@/lib/util';
 import type { Item } from './Calendar';
 import { useApp } from './ctx';
 import { EventModal } from './EventParts';
@@ -9,7 +9,7 @@ import { PollCard } from './PollParts';
 import { PersonalModal } from './Personal';
 
 type Kind = 'ev' | 'vc' | 'poll' | 'mine';
-type Row = { key: string; kind: Kind; date: string; start: string | null; end: string | null; title: string; badge?: string; st?: 'yes' | 'maybe' | 'no' | 'wait'; onOpen: () => void };
+type Row = { key: string; kind: Kind; icon?: string; date: string; start: string | null; end: string | null; title: string; badge?: string; st?: 'yes' | 'maybe' | 'no' | 'wait'; onOpen: () => void };
 // 出欠の印は「回答」の画面と同じ記号と色にする
 const ST_TAG = { yes: '○ 参加', maybe: '△ 未定', no: '× 不参加', wait: '⏳ キャンセル待ち' } as const;
 const KIND_LABEL: Record<Kind, string> = { ev: 'イベント', vc: 'ボイスチャット', poll: '都合を聞く候補', mine: '自分の予定' };
@@ -42,7 +42,7 @@ export function CircleMonth({ circle, y, m, onMove }: { circle: Circle; y: numbe
   for (const e of data.events.filter(x => x.circle_id === circle.id)) {
     const v = myStatus(data, e.id);
     rows.push({
-      key: e.id, kind: e.type === 'vc' ? 'vc' : 'ev', date: e.date, start: e.start_time, end: e.end_time, title: e.title,
+      key: e.id, kind: e.type === 'vc' ? 'vc' : 'ev', icon: eventIcon(e), date: e.date, start: e.start_time, end: e.end_time, title: e.title,
       st: v === 'yes' || v === 'maybe' || v === 'no' || v === 'wait' ? v : undefined,
       onOpen: () => open(<EventModal id={e.id} />),
     });
@@ -80,7 +80,7 @@ export function CircleMonth({ circle, y, m, onMove }: { circle: Circle; y: numbe
     const cl = r.kind !== 'mine' && r.kind !== 'poll' ? clashes({ date: r.date, start: r.start, end: r.end }, busy, r.key) : [];
     return (
       <button key={r.key} type="button" className={`day-row k-${r.kind}`} onClick={r.onOpen}>
-        <span className="ic" aria-hidden>{KIND_ICON[r.kind]}</span>
+        <span className="ic" aria-hidden>{r.icon || KIND_ICON[r.kind]}</span>
         <span className="tx"><b>{r.title}</b><small>{r.start ? tm(r.start, r.end) : '時間未定'}{cl.length > 0 && <span className="clash-mark">・自分の予定と重なる</span>}</small></span>
         {r.st ? <span className={`kind-tag rsvp-tag st ${r.st}`}>{ST_TAG[r.st]}</span>
           : (r.kind === 'ev' || r.kind === 'vc') ? <span className="kind-tag rsvp-tag none">未回答</span>

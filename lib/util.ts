@@ -4,6 +4,11 @@ export const WD = ['日', '月', '火', '水', '木', '金', '土'];
 export const REACTIONS = ['👍', '🎉', '😂', '🙏', '👀', '🔥'];
 export const TIMES = Array.from({ length: 96 }, (_, i) => `${p2(Math.floor(i / 4))}:${p2((i % 4) * 15)}`);
 export const REPEAT: Record<string, [string, number]> = { weekly: ['毎週', 7], biweekly: ['隔週', 14], monthly: ['毎月', 0] };
+/** 予定のアイコン：選んだもの、なければボイスチャット🎧・上映会🎬・それ以外⭐ */
+export const EVENT_ICONS = ['⭐', '🍵', '☕', '🍽️', '🍻', '🎂', '🎉', '🎤', '🎵', '🎮', '🎲', '📚', '🎨', '📷', '🎬', '🎧', '🚶', '🏃', '🎢', '✈️', '♨️', '🛍️', '💼', '🗣️'];
+export function eventIcon(e: { icon?: string | null; type: string; movie_card_id?: string | null }) {
+  return e.icon || (e.type === 'vc' ? '🎧' : e.movie_card_id ? '🎬' : '⭐');
+}
 /** その日が「第何◯曜日」か。最後の週なら last=true */
 export function nthWeekday(date: string) {
   const d = parse(date);
@@ -211,6 +216,7 @@ export function errMsg(e: unknown) {
     return '通信できませんでした。電波のよいところで、もう一度押してください。';
   }
   if (/poll_options_slot_time/.test(m)) return 'データベースの更新（supabase/migrations/0016_free_times.sql）がまだのため、この時刻では保存できません。管理者に伝えてください。';
+  if (/'icon' column|column "icon"|events\.icon|icon of 'events'/.test(m)) return 'データベースの更新（supabase/migrations/0029_event_icon.sql）がまだのため、アイコンを保存できません。管理者に伝えてください。';
   if (/fee_expect/.test(m)) return 'データベースの更新（supabase/migrations/0020_fee_expect.sql）がまだのため、参加見込みを保存できません。管理者に伝えてください。';
   if (/ゲストの役割は変えられません|役割が正しくありません/.test(m)) return 'データベースの更新（supabase/migrations/0021_guest_role.sql）がまだのため、ゲスト・メンバーの切り替えができません。';
   return m.replace(/^.*?ERROR:\s*/, '');

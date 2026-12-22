@@ -5,7 +5,7 @@ import { emptyChatTrash } from '@/lib/chatTrash';
 import { useChatLive } from '@/lib/chatLive';
 import type { Audience, EventRow, MovieCard } from '@/lib/types';
 import {
-  AUDIENCE_ALL, TIME_PRESETS, REACTIONS, at, circleClashes, nthWeekday, repeatDates, repeatLabel, WD, type NthRule, audienceOf, audienceText, audienceUsers, busyOf, slotFor, canManage, circleVar, clashText, clashes, editorsOf, errMsg, feeByExpect, roleIn, feePer, splitFee, fmt, gcalUrl, hm, isFull,
+  AUDIENCE_ALL, TIME_PRESETS, REACTIONS, at, circleClashes, nthWeekday, repeatDates, repeatLabel, WD, type NthRule, audienceOf, audienceText, audienceUsers, busyOf, slotFor, canManage, circleVar, clashText, clashes, editorsOf, EVENT_ICONS, eventIcon, errMsg, feeByExpect, roleIn, feePer, splitFee, fmt, gcalUrl, hm, isFull,
   iso, left, myStatus, nameOf, off, parse, responsesOf, rsvpClosed, tm, waitlist, yen, yesCount,
 } from '@/lib/util';
 import { ArmButton, Avatar, copyText, useApp } from './ctx';
@@ -109,7 +109,7 @@ export function EventModal({ id }: { id: string }) {
           {e.repeat_label && <span className="badge" style={{ ['--cc' as string]: 'var(--line)' }}>🔁 {e.repeat_label}</span>}
           {!e.audience_all && <LimitedBadge />}
         </div>
-        <h2 className="ev-title"><span aria-hidden>{e.type === 'vc' ? '🎧' : '🎬'}</span>{e.title}</h2>
+        <h2 className="ev-title"><span aria-hidden>{eventIcon(e)}</span>{e.title}</h2>
       </div>
       <div className="ev-info">
         <div><span className="ic" aria-hidden>📅</span><b>{fmt(e.date)} {e.start_time ? tm(e.start_time, e.end_time) : '時間未定'}</b></div>
@@ -291,6 +291,7 @@ export function EventForm({ circleId, edit, date, card }: { circleId: string; ed
     fee: edit?.fee_amount ? String(edit.fee_amount) : '',
     feeExp: edit?.fee_expect ? String(edit.fee_expect) : '',
     syncSeries: true,
+    icon: edit?.icon || '',
   });
   const [aud, setAud] = useState<Audience>(edit ? audienceOf(data, 'event', edit) : { ...AUDIENCE_ALL });
   const [err, setErr] = useState('');
@@ -335,6 +336,8 @@ export function EventForm({ circleId, edit, date, card }: { circleId: string; ed
       // 0020を実行していなくても動くように、使うとき（と、消すとき）だけ送る
       ...(feeExp > 0 ? { fee_expect: Math.min(feeExp, 500) } : edit?.fee_expect ? { fee_expect: null } : {}),
       slot: slotFor(start, end), audience_all: aud.all,
+      // 0029を実行していなくても動くように、選んだとき（と、外すとき）だけ送る
+      ...(f.icon ? { icon: f.icon } : edit?.icon ? { icon: null } : {}),
       ...(card ? { movie_card_id: card.id } : {}),
     };
     // 作る日（繰り返しならすべての回）と、同じサークルで時間が重なる予定
@@ -386,8 +389,18 @@ export function EventForm({ circleId, edit, date, card }: { circleId: string; ed
         <label className="fl" htmlFor="f-title">✏️ タイトル</label>
         <input type="text" id="f-title" required maxLength={40} autoFocus value={f.title} onChange={e => set('title')(e.target.value)} placeholder="例：ゲームの集まり" />
         <div className="seg sm" role="radiogroup" aria-label="種類">
-          <label><input type="radio" name="ty" checked={f.type === 'event'} onChange={() => set('type')('event')} /><span>🎬 イベント</span></label>
+          <label><input type="radio" name="ty" checked={f.type === 'event'} onChange={() => set('type')('event')} /><span>⭐ イベント</span></label>
           <label><input type="radio" name="ty" checked={f.type === 'vc'} onChange={() => set('type')('vc')} /><span>🎧 ボイスチャット</span></label>
+        </div>
+        <div className="icon-pick-wrap"><small>アイコン（横にスクロールできます）</small>
+        <div className="icon-pick" role="radiogroup" aria-label="アイコン">
+          <button type="button" role="radio" aria-checked={!f.icon} className={`ip ip-auto ${!f.icon ? 'on' : ''}`} onClick={() => set('icon')('')} title="おまかせ">
+            {eventIcon({ type: f.type, movie_card_id: card?.id || edit?.movie_card_id })}<small>おまかせ</small>
+          </button>
+          {EVENT_ICONS.map(ic => (
+            <button key={ic} type="button" role="radio" aria-checked={f.icon === ic} className={`ip ${f.icon === ic ? 'on' : ''}`} onClick={() => set('icon')(ic)} aria-label={`アイコン ${ic}`}>{ic}</button>
+          ))}
+        </div>
         </div>
       </div>
       <div className="fsec">

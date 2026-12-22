@@ -2,7 +2,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import { useChatLive } from '@/lib/chatLive';
-import { canManage, circleVar, errMsg, fmt, iso, nameOf, tm, yesCount } from '@/lib/util';
+import { canManage, circleVar, eventIcon, errMsg, fmt, iso, nameOf, tm, yesCount } from '@/lib/util';
 import { Avatar, useApp, type ChatSum } from './ctx';
 import { EventModal } from './EventParts';
 
@@ -98,7 +98,7 @@ export function ChatList({ onOpen }: { onOpen: (eventId: string) => void }) {
     const circle = data.circles.find(x => x.id === e.circle_id);
     return (
       <button key={e.id} type="button" className={`chat-row ${c.unread ? 'unread' : ''}`} onClick={() => onOpen(e.id)}>
-        <span className="chat-ic" aria-hidden>{e.type === 'vc' ? '🎧' : '🎬'}</span>
+        <span className="chat-ic" aria-hidden>{eventIcon(e)}</span>
         <span className="chat-what">
           <span className="chat-t"><b>{e.title}</b>{c.last_at && <small>{whenShort(c.last_at)}</small>}</span>
           <small className="chat-sub">{fmt(e.date)} {e.start_time ? tm(e.start_time, e.end_time) : ''}・<i className="dot" style={circle ? circleVar(circle.color) : undefined} />{circle?.name}</small>

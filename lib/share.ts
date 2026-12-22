@@ -1,5 +1,5 @@
 import type { CardTheme, Data, EventRow, MovieCard } from './types';
-import { fmt, fmtDT, nameOf, tm } from './util';
+import { eventIcon, fmt, fmtDT, nameOf, tm } from './util';
 
 const stars = (n: number | null) => (n ? '★'.repeat(n) + '☆'.repeat(5 - n) : '');
 
@@ -45,7 +45,7 @@ export function eventShareText(data: Data, e: EventRow, origin: string) {
   const fee = e.fee_type === 'per' ? `1人 ${e.fee_amount.toLocaleString()}円`
     : e.fee_type === 'split' ? `合計 ${e.fee_amount.toLocaleString()}円を割り勘${e.fee_expect ? `（${e.fee_expect}人集まったら1人 約${(Math.ceil(e.fee_amount / e.fee_expect / 10) * 10).toLocaleString()}円）` : ''}` : '';
   const lines = [
-    `${e.type === 'vc' ? '🎧' : '📅'} **${e.title}**`,
+    `${eventIcon(e)} **${e.title}**`,
     `🗓 ${fmt(e.date)} ${e.start_time ? tm(e.start_time, e.end_time) : '時間未定'}`,
     e.place ? `📍 ${e.type === 'vc' ? 'チャンネル：' : ''}${e.place}` : '',
     e.capacity ? `🎟 定員 ${e.capacity}人` : '',
