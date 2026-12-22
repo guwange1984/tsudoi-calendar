@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
+import { emptyChatTrash } from '@/lib/chatTrash';
 import type { Audience, EventRow, MovieCard } from '@/lib/types';
 import {
   AUDIENCE_ALL, TIME_PRESETS, REACTIONS, REPEAT, at, audienceOf, audienceText, audienceUsers, busyOf, slotFor, canManage, circleVar, clashText, clashes, errMsg, feeByExpect, feePer, splitFee, fmt, gcalUrl, hm, isFull,
@@ -90,6 +91,7 @@ export function EventModal({ id }: { id: string }) {
       : sb.from('events').delete().eq('id', id);
     const { error } = await q;
     if (error) return toast(errMsg(error));
+    void emptyChatTrash(); // チャットの画像も消す
     close();
     await reload();
     toast(all ? '以降の繰り返しをすべて削除しました' : '予定を削除しました');

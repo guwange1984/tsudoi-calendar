@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { supabase } from '@/lib/supabase/client';
 import { SUPABASE_KEY, SUPABASE_URL, keyKind, projectHost } from '@/lib/supabase/env';
 import { loadData, migrationHint, signInWithDiscord } from '@/lib/load';
+import { emptyChatTrash } from '@/lib/chatTrash';
 import type { Circle, Data } from '@/lib/types';
 import {
   answered, busyOf, circleVar, clashes, myAnswerHere, myDraft, optionWhen, errMsg, fmtDT, myCircles, myStatus, optionsOf, parse, roleIn,
@@ -76,6 +77,8 @@ function AppMain() {
   }, [userId]);
 
   useEffect(() => { if (userId) reload(); else setData(null); }, [userId, reload]);
+  // 前に消しきれなかったチャット画像を、ログインのたびに片付ける
+  useEffect(() => { if (userId) void emptyChatTrash(); }, [userId]);
   // チャットの未読（1分ごと・画面に戻ったとき）
   const [chats, setChats] = useState<Record<string, ChatSum> | null>({});
   const refreshChats = useCallback(async () => {
