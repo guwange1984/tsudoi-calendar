@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
+import { emptyChatTrash } from '@/lib/chatTrash';
 import type { Circle, Group } from '@/lib/types';
 import { errMsg, groupInviteLink, nameOf, roleIn } from '@/lib/util';
 import { ArmButton, Avatar, copyText, useApp } from './ctx';
@@ -155,6 +156,7 @@ export function CircleDangerZone({ circle }: { circle: Circle }) {
     const { error } = await supabase().from('circles').delete().eq('id', circle.id);
     setBusy(false);
     if (error) return toast(errMsg(error));
+    void emptyChatTrash(); // サークルの予定のチャット画像も消す
     go('home');
     await reload();
     toast(`サークル「${circle.name}」を削除しました`);
