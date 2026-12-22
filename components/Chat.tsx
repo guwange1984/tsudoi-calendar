@@ -42,6 +42,8 @@ const MAX_GIF = 2 * MB;
 const TARGET = 1 * MB;
 /** 送れる上限（データベース側の上限と同じ。0024で設定） */
 const MAX_SEND = 2 * MB;
+/** 一度に選べる枚数 */
+const MAX_FILES = 10;
 const mbText = (n: number) => `${(n / MB).toFixed(1)}MB`;
 
 /** 画像を小さくしてから送る（長い辺を1600pxに。1MBを超えたら画質と大きさを下げて作り直す。GIFはそのまま） */
@@ -137,7 +139,7 @@ export function ChatRoom({ eventId, onBack }: { eventId: string; onBack: () => v
   const [text, setText] = useState('');
   const [replyTo, setReplyTo] = useState<ChatMsg | null>(null);
   const [editing, setEditing] = useState<ChatMsg | null>(null);
-  const [file, setFile] = useState<{ f: File; url: string } | null>(null);
+  const [files, setFiles] = useState<{ f: File; url: string }[]>([]);
   const [sending, setSending] = useState(false);
   const [menu, setMenu] = useState<ChatMsg | null>(null);
   const [flash, setFlash] = useState('');
@@ -205,14 +207,32 @@ export function ChatRoom({ eventId, onBack }: { eventId: string; onBack: () => v
   const canDelete = (m: ChatMsg) => m.user_id === data.meId || canManage(data, e);
 
   function pick(ev: React.ChangeEvent<HTMLInputElement>) {
-    const f = ev.target.files?.[0];
+    const list = Array.from(ev.target.files || []);
     ev.target.value = '';
-    if (!f) return;
-    if (!/^image\//.test(f.type)) return toast('画像のファイルを選んでください');
-    if (f.size > MAX_PICK) return toast(`画像が大きすぎます（${mbText(f.size)}）。${mbText(MAX_PICK)}までの画像を選んでください`);
-    if (f.type === 'image/gif' && f.size > MAX_GIF) return toast(`GIFは${mbText(MAX_GIF)}までです（いま${mbText(f.size)}）`);
-    if (file) URL.revokeObjectURL(file.url);
-    setFile({ f, url: URL.createObjectURL(f) });
+    if (!list.length) return;
+    const ok: File[] = [];
+    const skipped: string[] = [];
+    for (const f of list) {
+      if (!/^image\//.test(f.type)) skipped.push(`${f.name}（画像ではありません）`);
+      else if (f.size > MAX_PICK) skipped.push(`${f.name}（${mbText(f.size)}・${mbText(MAX_PICK)}まで）`);
+      else if (f.type === 'image/gif' && f.size > MAX_GIF) skipped.push(`${f.name}（GIFは${mbText(MAX_GIF)}まで）`);
+      else ok.push(f);
+    }
+    const room = MAX_FILES - files.length;
+    const add = ok.slice(0, Math.max(0, room));
+    const over = ok.length - add.length;
+    if (add.length) setFiles(cur => [...cur, ...add.map(f => ({ f, url: URL.createObjectURL(f) }))]);
+    const notes = [
+      skipped.length ? `入れられない画像がありました：${skipped.join('、')}` : '',
+      over > 0 ? `一度に送れるのは${MAX_FILES}枚までです（${over}枚は入れませんでした）` : '',
+    ].filter(Boolean);
+    if (notes.length) toast(notes.join('／'));
+  }
+  function dropFile(i: number) {
+    setFiles(cur => { const x = cur[i]; if (x) URL.revokeObjectURL(x.url); return cur.filter((_, j) => j !== i); });
+  }
+  function clearFiles() {
+    setFiles(cur => { cur.forEach(x => URL.revokeObjectURL(x.url)); return []; });
   }
   async function saveEdit() {
     if (!editing || sending) return;
@@ -230,46 +250,62 @@ export function ChatRoom({ eventId, onBack }: { eventId: string; onBack: () => v
   }
   function startEdit(m: ChatMsg) {
     setMenu(null); setReplyTo(null);
-    if (file) { URL.revokeObjectURL(file.url); setFile(null); }
+    clearFiles();
     setEditing(m); setText(m.body);
     setTimeout(() => {
       const ta = taRef.current;
       if (ta) { ta.focus(); ta.style.height = ''; ta.style.height = `${Math.min(ta.scrollHeight, 160)}px`; }
     }, 50);
   }
+  /** 画像を1枚アップロードして、置き場所を返す（失敗したら理由を出して null） */
+  async function upload(f: File): Promise<string | null> {
+    const sb = supabase();
+    const blob = await shrink(f);
+    if (blob.size > MAX_SEND) { toast(`画像が大きすぎて送れません（小さくしても${mbText(blob.size)}。${mbText(MAX_SEND)}まで）`); return null; }
+    const ext = blob.type === 'image/gif' ? 'gif' : blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
+    const path = `${eventId}/${crypto.randomUUID()}.${ext}`;
+    const up = await sb.storage.from('chat').upload(path, blob, { contentType: blob.type || 'image/jpeg' });
+    if (up.error) { toast(/exceeded|too large|payload/i.test(up.error.message) ? `画像が大きすぎて送れません（${mbText(MAX_SEND)}まで）` : `画像を送れませんでした：${errMsg(up.error)}`); return null; }
+    return path;
+  }
+  /**
+   * 送る。画像が複数のときは1枚ずつ別の書き込みにする（文章と返信は1枚目に付ける）。
+   * 途中で失敗したら、送れなかった画像は入力欄に残す。
+   */
   async function send() {
     if (editing) return saveEdit();
     const body = text.replace(/\s+$/, '');
-    if ((!body.trim() && !file) || sending) return;
+    if ((!body.trim() && !files.length) || sending) return;
     if (body.length > MAX_LEN) return toast(`${MAX_LEN}文字までです（いま${body.length}文字）`);
-    if (!ready && (file || replyTo || body.length > 200)) return toast('画像・返信・長い文章は、データベースの更新（0022）のあとで使えます');
+    if (!ready && (files.length || replyTo || body.length > 200)) return toast('画像・返信・長い文章は、データベースの更新（0022）のあとで使えます');
     setSending(true);
     const sb = supabase();
-    let image_path: string | null = null;
+    const queue = files.slice();
+    let sent = 0;
     try {
-      if (file) {
-        const blob = await shrink(file.f);
-        if (blob.size > MAX_SEND) { toast(`画像が大きすぎて送れません（小さくしても${mbText(blob.size)}。${mbText(MAX_SEND)}まで）`); return; }
-        const ext = blob.type === 'image/gif' ? 'gif' : blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
-        image_path = `${eventId}/${crypto.randomUUID()}.${ext}`;
-        const up = await sb.storage.from('chat').upload(image_path, blob, { contentType: blob.type || 'image/jpeg' });
-        if (up.error) { toast(/exceeded|too large|payload/i.test(up.error.message) ? `画像が大きすぎて送れません（${mbText(MAX_SEND)}まで）` : `画像を送れませんでした：${errMsg(up.error)}`); return; }
+      const total = Math.max(1, queue.length);
+      for (let i = 0; i < total; i++) {
+        const item = queue[i];
+        const image_path = item ? await upload(item.f) : null;
+        if (item && !image_path) break;
+        const row: Record<string, unknown> = { event_id: eventId, user_id: data.meId, body: i === 0 ? body : '' };
+        if (image_path) row.image_path = image_path;
+        if (i === 0 && replyTo) row.reply_to = replyTo.id;
+        const { error } = await sb.from('event_comments').insert(row);
+        if (error) {
+          if (image_path) await sb.storage.from('chat').remove([image_path]);
+          toast(errMsg(error));
+          break;
+        }
+        sent++;
+        if (i === 0) { setText(''); setReplyTo(null); if (taRef.current) taRef.current.style.height = ''; }
+        if (item) { URL.revokeObjectURL(item.url); setFiles(cur => cur.filter(x => x !== item)); }
       }
-      const row: Record<string, unknown> = { event_id: eventId, user_id: data.meId, body };
-      if (image_path) row.image_path = image_path;
-      if (replyTo) row.reply_to = replyTo.id;
-      const { error } = await sb.from('event_comments').insert(row);
-      if (error) {
-        if (image_path) await sb.storage.from('chat').remove([image_path]);
-        toast(errMsg(error));
-        return;
+      if (queue.length > 1 && sent > 0 && sent < queue.length) toast(`${queue.length}枚のうち${sent}枚を送りました。残りは入力欄に残っています`);
+      if (sent > 0) {
+        await load();
+        setTimeout(() => endRef.current?.scrollIntoView({ block: 'end' }), 30);
       }
-      setText(''); setReplyTo(null);
-      if (file) URL.revokeObjectURL(file.url);
-      setFile(null);
-      if (taRef.current) taRef.current.style.height = '';
-      await load();
-      setTimeout(() => endRef.current?.scrollIntoView({ block: 'end' }), 30);
     } finally { setSending(false); }
   }
   async function stamp(m: ChatMsg, emoji: string) {
@@ -383,19 +419,27 @@ export function ChatRoom({ eventId, onBack }: { eventId: string; onBack: () => v
             <button type="button" aria-label="返信をやめる" onClick={() => setReplyTo(null)}>×</button>
           </div>
         )}
-        {file && (
-          <div className="cbar">
-            <img src={file.url} alt="" className="thumb" /><span>この画像を送ります</span>
-            <button type="button" aria-label="画像をやめる" onClick={() => { URL.revokeObjectURL(file.url); setFile(null); }}>×</button>
+        {files.length > 0 && (
+          <div className="cbar cfiles">
+            <div className="thumbs">
+              {files.map((x, i) => (
+                <span className="tw" key={x.url}>
+                  <img src={x.url} alt="" className="thumb" />
+                  <button type="button" aria-label={`${i + 1}枚目をやめる`} onClick={() => dropFile(i)} disabled={sending}>×</button>
+                </span>
+              ))}
+            </div>
+            <span className="muted">{files.length > 1 ? `${files.length}枚を1枚ずつ送ります` : 'この画像を送ります'}</span>
+            <button type="button" aria-label="画像をすべてやめる" onClick={clearFiles} disabled={sending}>×</button>
           </div>
         )}
         <div className="crow">
-          <button type="button" className="cimg" aria-label="画像を添付" onClick={() => fileIn.current?.click()} disabled={sending || !!editing}>🖼️</button>
-          <input ref={fileIn} type="file" accept="image/*" hidden onChange={pick} />
+          <button type="button" className="cimg" aria-label="画像を添付" onClick={() => fileIn.current?.click()} disabled={sending || !!editing || files.length >= MAX_FILES}>🖼️</button>
+          <input ref={fileIn} type="file" accept="image/*" multiple hidden onChange={pick} />
           <textarea ref={taRef} rows={1} placeholder="メッセージを書く" value={text} maxLength={MAX_LEN}
             onChange={ev => { setText(ev.target.value); ev.target.style.height = ''; ev.target.style.height = `${Math.min(ev.target.scrollHeight, 160)}px`; }}
             onKeyDown={ev => { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); send(); } }} />
-          <button type="button" className="csend" aria-label="送信" onClick={send} disabled={sending || (!text.trim() && !file && !editing?.image_path)}>{sending ? '…' : editing ? '✓' : '➤'}</button>
+          <button type="button" className="csend" aria-label="送信" onClick={send} disabled={sending || (!text.trim() && !files.length && !editing?.image_path)}>{sending ? '…' : editing ? '✓' : '➤'}</button>
         </div>
       </div>
 
