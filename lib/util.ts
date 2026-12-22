@@ -10,28 +10,27 @@ export function nthWeekday(date: string) {
   const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
   return { nth: Math.ceil(d.getDate() / 7), wd: d.getDay(), last: d.getDate() + 7 > last };
 }
+/** 「毎月 第◯◯曜日」の決め方。nth は 1〜4、または 5 = 最終 */
+export type NthRule = { nth: number; wd: number };
 /** 繰り返しの名前（Discordのお知らせ・予定の印に使う） */
-export function repeatLabel(rep: string, start: string) {
-  const { nth, wd } = nthWeekday(start);
-  if (rep === 'monthly_nth') return `毎月第${nth}${WD[wd]}曜`;
-  if (rep === 'monthly_last') return `毎月最終${WD[wd]}曜`;
+export function repeatLabel(rep: string, rule?: NthRule) {
+  if (rep === 'monthly_nth' && rule) return rule.nth === 5 ? `毎月最終${WD[rule.wd]}曜` : `毎月第${rule.nth}${WD[rule.wd]}曜`;
   return REPEAT[rep]?.[0] || '';
 }
-/** 繰り返しで作る日付（第5◯曜日がない月はとばす） */
-export function repeatDates(start: string, rep: string, n: number): string[] {
+/** 繰り返しで作る日付。「毎月 第◯◯曜日」は、始める日より前の回はとばす */
+export function repeatDates(start: string, rep: string, n: number, rule?: NthRule): string[] {
   const s = parse(start);
   const out: string[] = [];
-  if (rep === 'monthly_nth' || rep === 'monthly_last') {
-    const { nth, wd } = nthWeekday(start);
-    for (let k = 0; out.length < n && k < n * 3; k++) {
+  if (rep === 'monthly_nth' && rule) {
+    for (let k = 0; out.length < n && k < n + 2; k++) {
       const y = s.getFullYear(), m = s.getMonth() + k;
       const first = new Date(y, m, 1);
-      const firstWd = (wd - first.getDay() + 7) % 7 + 1; // その月の最初の◯曜日
+      const firstWd = (rule.wd - first.getDay() + 7) % 7 + 1; // その月の最初の◯曜日
       const days = new Date(y, m + 1, 0).getDate();
-      let day: number;
-      if (rep === 'monthly_last') { day = firstWd; while (day + 7 <= days) day += 7; }
-      else { day = firstWd + (nth - 1) * 7; if (day > days) continue; }
-      out.push(iso(new Date(y, m, day)));
+      let day = firstWd + (Math.min(rule.nth, 4) - 1) * 7;
+      if (rule.nth === 5) while (day + 7 <= days) day += 7;
+      const d = iso(new Date(y, m, day));
+      if (d >= start) out.push(d);
     }
     return out;
   }

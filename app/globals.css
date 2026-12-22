@@ -1105,3 +1105,4 @@ table.matrix th:first-child,table.matrix td:first-child{white-space:normal;overf
 .confirm-box{display:grid;gap:8px;background:var(--maybe-soft);border:2px solid var(--maybe);border-radius:12px;padding:12px 14px;font-size:14px}
 .confirm-box p{margin:0}
 .confirm-box ul{margin:4px 0 0;padding-left:1.2em}
+.rep-dates .warn-s{display:block;color:var(--maybe);font-weight:600}

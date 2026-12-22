@@ -5,7 +5,7 @@ import { emptyChatTrash } from '@/lib/chatTrash';
 import { useChatLive } from '@/lib/chatLive';
 import type { Audience, EventRow, MovieCard } from '@/lib/types';
 import {
-  AUDIENCE_ALL, TIME_PRESETS, REACTIONS, at, circleClashes, nthWeekday, repeatDates, repeatLabel, WD, audienceOf, audienceText, audienceUsers, busyOf, slotFor, canManage, circleVar, clashText, clashes, errMsg, feeByExpect, feePer, splitFee, fmt, gcalUrl, hm, isFull,
+  AUDIENCE_ALL, TIME_PRESETS, REACTIONS, at, circleClashes, nthWeekday, repeatDates, repeatLabel, WD, type NthRule, audienceOf, audienceText, audienceUsers, busyOf, slotFor, canManage, circleVar, clashText, clashes, errMsg, feeByExpect, feePer, splitFee, fmt, gcalUrl, hm, isFull,
   iso, left, myStatus, nameOf, off, parse, responsesOf, rsvpClosed, tm, waitlist, yen, yesCount,
 } from '@/lib/util';
 import { ArmButton, Avatar, copyText, useApp } from './ctx';
@@ -256,12 +256,13 @@ export function EventForm({ circleId, edit, date, card }: { circleId: string; ed
   const sat = (() => { const x = new Date(); x.setDate(x.getDate() + ((6 - x.getDay() + 7) % 7)); return iso(x); })();
   const dateChips: [string, string][] = [['今日', off(0)], ['明日', off(1)], ['今週末', sat]];
 
-  const nw = f.date ? nthWeekday(f.date) : null;
-  const repOpts: [string, string][] = [['weekly', '毎週'], ['biweekly', '隔週'], ['monthly', '毎月（同じ日）'],
-    ...(nw ? [['monthly_nth', `毎月 第${nw.nth}${WD[nw.wd]}曜日`] as [string, string]] : []),
-    ...(nw?.last ? [['monthly_last', `毎月 最終${WD[nw.wd]}曜日`] as [string, string]] : [])];
+  const repOpts: [string, string][] = [['weekly', '毎週'], ['biweekly', '隔週'], ['monthly', '毎月（同じ日）'], ['monthly_nth', '毎月（第◯◯曜日）']];
   const rep = repOpts.some(([k]) => k === f.rep) ? f.rep : '';
-  const repDates = !edit && rep && f.date ? repeatDates(f.date, rep, parseInt(f.cnt, 10)) : [];
+  // 「第◯」と曜日は自分で選ぶ（はじめは、選んだ日にちに合わせておく）
+  const [rule, setRule] = useState<NthRule | null>(null);
+  const nw = f.date ? nthWeekday(f.date) : null;
+  const curRule: NthRule = rule || { nth: nw ? (nw.nth >= 5 ? 5 : nw.nth) : 1, wd: nw ? nw.wd : 0 };
+  const repDates = !edit && rep && f.date ? repeatDates(f.date, rep, parseInt(f.cnt, 10), curRule) : [];
   const curStart = f.start || null, curEnd = curStart ? f.end || null : null;
   const curDates = edit ? [f.date] : rep ? repDates : [f.date];
   const curSig = JSON.stringify([curDates, curStart, curEnd, f.title.trim()]);
@@ -311,11 +312,11 @@ export function EventForm({ circleId, edit, date, card }: { circleId: string; ed
       if (!error && aud.all) error = await saveAudience('event', ids, aud);
     } else {
       const sid = rep ? crypto.randomUUID() : null;
-      const label = rep ? repeatLabel(rep, f.date) : '';
+      const label = rep ? repeatLabel(rep, curRule) : '';
       const rows = dates.map((ds, k) => {
         const d = parse(ds);
         let rb: string | null = f.rsvpBy || null;
-        if (rb && k) { const shift = Math.round((d.getTime() - parse(f.date).getTime()) / 864e5); const r = parse(rb); r.setDate(r.getDate() + shift); rb = iso(r); }
+        if (rb && ds !== f.date) { const shift = Math.round((d.getTime() - parse(f.date).getTime()) / 864e5); const r = parse(rb); r.setDate(r.getDate() + shift); rb = iso(r); }
         return { ...row, circle_id: circleId, created_by: data.meId, date: ds, rsvp_by: rb, series_id: sid, series_index: k, repeat_label: label };
       });
       const ins = await sb.from('events').insert(rows).select('id');
@@ -324,7 +325,7 @@ export function EventForm({ circleId, edit, date, card }: { circleId: string; ed
     }
     setSaving(false);
     if (error) return setErr(errMsg(error));
-    jump(f.date);
+    jump(dates[0] || f.date);
     close();
     await reload();
     toast(edit ? '予定を保存しました' : rep ? `${dates.length}回分の予定を作成しました` : '予定を作成しました');
@@ -384,8 +385,24 @@ export function EventForm({ circleId, edit, date, card }: { circleId: string; ed
               </label>
             </div>
           )}
+          {!edit && rep === 'monthly_nth' && (
+            <div className="g2">
+              <label>第何週
+                <select id="f-nth" value={curRule.nth} onChange={e => setRule({ ...curRule, nth: parseInt(e.target.value, 10) })}>
+                  {[1, 2, 3, 4].map(n => <option key={n} value={n}>第{n}</option>)}
+                  <option value={5}>最終</option>
+                </select>
+              </label>
+              <label>曜日
+                <select id="f-wd" value={curRule.wd} onChange={e => setRule({ ...curRule, wd: parseInt(e.target.value, 10) })}>
+                  {WD.map((w, i) => <option key={w} value={i}>{w}曜日</option>)}
+                </select>
+              </label>
+            </div>
+          )}
           {repDates.length > 0 && (
-            <p className="rep-dates"><b>作られる日（{repDates.length}回）：</b>{repDates.map(fmt).join('、')}</p>
+            <p className="rep-dates"><b>作られる日（{repDates.length}回）：</b>{repDates.map(fmt).join('、')}
+              {repDates[0] !== f.date && <span className="warn-s">（{fmt(f.date)}は「{repeatLabel(rep, curRule).replace(/^毎月/, '')}」ではないので、{fmt(repDates[0])}から作ります）</span>}</p>
           )}
           <div className="g2">
             <label>定員（空欄で制限なし）<input type="number" id="f-cap" min={1} max={500} inputMode="numeric" value={f.cap} onChange={e => set('cap')(e.target.value)} placeholder="例：8" /></label>
