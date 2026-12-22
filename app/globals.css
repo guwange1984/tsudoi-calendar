@@ -1047,3 +1047,36 @@ main.in-room{padding-bottom:0}
   /* アプリの中のブラウザは、画面の上下にボタンが重なるので、シートを少し低めにする */
   .modal{max-height:min(92vh,calc(100dvh - 130px))}
 }
+
+/* ---------- みんなの予定：予定名入りのカレンダーと一覧 ---------- */
+.ev-view{justify-self:start}
+.dotcal .dc-grid{gap:2px 1px}
+.dotcal .dc-day{align-content:start;justify-items:stretch;gap:2px;padding:3px 1px 4px;min-height:50px;border-radius:8px}
+.dotcal .dc-day .n{justify-self:center;width:28px;height:28px;font-size:14px}
+.dotcal .dc-day.past .n{color:var(--muted)}
+.dotcal .dc-day.past .dc-ev{opacity:.55}
+.dc-evs{display:grid;gap:2px;min-width:0}
+.dc-ev{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;font-size:10.5px;line-height:1.3;font-weight:600;border-radius:4px;padding:1px 3px;text-align:left;overflow:hidden;word-break:break-all;min-width:0}
+.dc-ev.k-ev{background:#e3f3e7;color:#1d6a35}.dc-ev.k-vc{background:#e2eefb;color:#215a99}.dc-ev.k-poll{background:transparent;color:#7440a6;box-shadow:inset 0 0 0 1px #c9a8e8}.dc-ev.k-mine{background:var(--surface-2);color:var(--muted)}
+.dc-more{font-size:10px;color:var(--muted);text-align:left;padding-left:3px}
+.dotcal .dc-day.sel{background:var(--accent-soft)}
+.mon-list{display:grid;gap:12px}
+.mon-day{display:grid;gap:6px}
+.mon-day h3{font-size:14.5px;margin:0;display:flex;gap:8px;align-items:center}
+.mon-day.past{opacity:.6}
+.ev-filter{gap:10px;padding:12px 16px}
+.ev-filter>summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--muted);display:flex;gap:8px;align-items:center}
+.ev-filter[open]{display:grid}
+.ev-filter .dc-legend{border-top:0;padding-top:0}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]) .dc-ev.k-ev{background:#173a23;color:#8fe0a8}
+  :root:not([data-theme="light"]) .dc-ev.k-vc{background:#172c45;color:#9cc6f5}
+  :root:not([data-theme="light"]) .dc-ev.k-poll{color:#cfa9f2;box-shadow:inset 0 0 0 1px #6a4a8a}
+}
+@media (max-width:760px){
+  .dotcal{padding:12px 8px}
+  .dc-ev{font-size:9.5px;padding:1px 2px}
+}
+:root[data-theme="dark"] .dc-ev.k-ev{background:#173a23;color:#8fe0a8}
+:root[data-theme="dark"] .dc-ev.k-vc{background:#172c45;color:#9cc6f5}
+:root[data-theme="dark"] .dc-ev.k-poll{color:#cfa9f2;box-shadow:inset 0 0 0 1px #6a4a8a}

@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Circle } from '@/lib/types';
 import { busyOf, clashes, fmt, hm, iso, myCircles, myStatus, off, optionWhen, optionsOf, parse, tm, votingClosed } from '@/lib/util';
 import type { Item } from './Calendar';
@@ -14,7 +14,7 @@ const KIND_LABEL: Record<Kind, string> = { ev: 'イベント', vc: 'ボイスチ
 const KIND_ICON: Record<Kind, string> = { ev: '🎬', vc: '🎧', poll: '🗳️', mine: '🔒' };
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
 
-/** みんなの予定：月の表に種類ごとの点、選んだ日の予定を下に並べる */
+/** みんなの予定：月の表に予定の名前を出し、選んだ日の予定をすぐ下に並べる（一覧にも切り替えられる） */
 export function CircleMonth({ circle, y, m, onMove }: { circle: Circle; y: number; m: number; onMove: (d: number) => void }) {
   const { data, open } = useApp();
   const [filter, setFilter] = useState<'all' | Kind>('all');
@@ -22,6 +22,19 @@ export function CircleMonth({ circle, y, m, onMove }: { circle: Circle; y: numbe
   const today = off(0);
   const [sel, setSel] = useState(today);
   const busy = busyOf(data);
+  // 表示：カレンダー（予定名入り）か、この月の予定の一覧
+  const [view, setView] = useState<'cal' | 'list'>(() => { try { return (localStorage.getItem('tsudoi-evview') as 'cal' | 'list') || 'cal'; } catch { return 'cal'; } });
+  const chooseView = (v: 'cal' | 'list') => { setView(v); try { localStorage.setItem('tsudoi-evview', v); } catch { /* なくても動く */ } };
+  const dayRef = useRef<HTMLElement>(null);
+  const pick = (d: string) => {
+    setSel(d);
+    // 選んだ日の予定が画面の下に隠れているときは、見えるところまで動かす
+    setTimeout(() => {
+      const el = dayRef.current; if (!el) return;
+      const r = el.getBoundingClientRect();
+      if (r.top > window.innerHeight - 160) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 30);
+  };
 
   const rows: Row[] = [];
   for (const e of data.events.filter(x => x.circle_id === circle.id)) {
@@ -58,30 +71,78 @@ export function CircleMonth({ circle, y, m, onMove }: { circle: Circle; y: numbe
   const days = new Date(y, m + 1, 0).getDate();
   const cells: (string | null)[] = [...Array(lead).fill(null), ...Array.from({ length: days }, (_, i) => iso(new Date(y, m, i + 1)))];
   while (cells.length % 7) cells.push(null);
-  const list = (byDay[sel] || []).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
-  const selInMonth = parse(sel).getMonth() === m && parse(sel).getFullYear() === y;
+  const list = byDay[sel] || [];
+
+  const sortRows = (l: Row[]) => [...l].sort((a, b) => (a.start || '99').localeCompare(b.start || '99'));
+  const rowEl = (r: Row) => {
+    const cl = r.kind !== 'mine' && r.kind !== 'poll' ? clashes({ date: r.date, start: r.start, end: r.end }, busy, r.key) : [];
+    return (
+      <button key={r.key} type="button" className={`day-row k-${r.kind}`} onClick={r.onOpen}>
+        <span className="ic" aria-hidden>{KIND_ICON[r.kind]}</span>
+        <span className="tx"><b>{r.title}</b><small>{r.start ? tm(r.start, r.end) : '時間未定'}{cl.length > 0 && <span className="clash-mark">・自分の予定と重なる</span>}</small></span>
+        <span className={`kind-tag k-${r.kind}`}>{r.badge || KIND_LABEL[r.kind]}</span>
+        <span className="chev" aria-hidden>›</span>
+      </button>
+    );
+  };
+  const monthDays = cells.filter((d): d is string => !!d && !!byDay[d]?.length);
 
   return (
     <div className="ev-month">
-      <section className="panel dotcal">
+      <div className="seg ev-view" role="radiogroup" aria-label="表示">
+        <label><input type="radio" name="evv" checked={view === 'cal'} onChange={() => chooseView('cal')} /><span>📅 カレンダー</span></label>
+        <label><input type="radio" name="evv" checked={view === 'list'} onChange={() => chooseView('list')} /><span>📋 一覧</span></label>
+      </div>
+      <section className={`panel dotcal ${view === 'list' ? 'as-list' : ''}`}>
         <div className="dc-nav">
           <button type="button" className="btn" aria-label="前の月" onClick={() => onMove(-1)}>‹</button>
           <h2>{y}年{m + 1}月</h2>
           <button type="button" className="btn" aria-label="次の月" onClick={() => onMove(1)}>›</button>
         </div>
-        <div className="dc-grid" role="grid">
-          {WD.map((w, i) => <div key={w} className={`dc-wd d${i}`}>{w}</div>)}
-          {cells.map((d, i) => {
-            if (!d) return <div key={`x${i}`} />;
-            const kinds = [...new Set((byDay[d] || []).map(r => r.kind))];
-            return (
-              <button key={d} type="button" className={`dc-day d${i % 7} ${d === today ? 'today' : ''} ${d === sel ? 'sel' : ''}`} onClick={() => setSel(d)} aria-pressed={d === sel} aria-label={`${fmt(d)}${kinds.length ? `（予定${(byDay[d] || []).length}件）` : ''}`}>
-                <span className="n">{parse(d).getDate()}</span>
-                <span className="dots">{kinds.map(k => <i key={k} className={`k-${k}`} />)}</span>
-              </button>
-            );
-          })}
-        </div>
+        {view === 'cal' && (
+          <div className="dc-grid" role="grid">
+            {WD.map((w, i) => <div key={w} className={`dc-wd d${i}`}>{w}</div>)}
+            {cells.map((d, i) => {
+              if (!d) return <div key={`x${i}`} />;
+              const evs = sortRows(byDay[d] || []);
+              // 同じ「都合を聞く」の候補は1つにまとめる
+              const seen = new Set<string>();
+              const uniq = evs.filter(r => { const k = r.kind === 'poll' ? `p:${r.title}` : r.key; if (seen.has(k)) return false; seen.add(k); return true; });
+              return (
+                <button key={d} type="button" className={`dc-day d${i % 7} ${d === today ? 'today' : ''} ${d === sel ? 'sel' : ''} ${d < today ? 'past' : ''}`} onClick={() => pick(d)} aria-pressed={d === sel} aria-label={`${fmt(d)}${uniq.length ? `（${uniq.map(r => r.title).join('、')}）` : ''}`}>
+                  <span className="n">{parse(d).getDate()}</span>
+                  <span className="dc-evs" aria-hidden>
+                    {uniq.slice(0, 2).map(r => <span key={r.key} className={`dc-ev k-${r.kind}`}>{r.title}</span>)}
+                    {uniq.length > 2 && <span className="dc-more">＋{uniq.length - 2}</span>}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {view === 'list' && (
+          <div className="mon-list">
+            {monthDays.length === 0 && <p className="muted" style={{ margin: 0 }}>この月の予定はありません。</p>}
+            {monthDays.map(d => (
+              <div key={d} className={`mon-day ${d < today ? 'past' : ''} ${d === today ? 'today' : ''}`}>
+                <h3>{fmt(d)}{d === today && <span className="st yes">今日</span>}</h3>
+                {sortRows(byDay[d]).map(rowEl)}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {view === 'cal' && (
+        <section className="panel daylist" ref={dayRef}>
+          <h3>📅 {fmt(sel)} の予定</h3>
+          {list.length === 0 && <p className="muted" style={{ margin: 0 }}>この日の予定はありません。</p>}
+          {sortRows(list).map(rowEl)}
+        </section>
+      )}
+
+      <details className="panel ev-filter">
+        <summary>表示の切り替え（種類で絞る・自分の予定を重ねる）{(filter !== 'all' || withMine) && <span className="st yes">切り替え中</span>}</summary>
         <div className="dc-legend">
           <span><i className="k-ev" />イベント</span><span><i className="k-vc" />ボイスチャット</span><span><i className="k-poll" />都合を聞く候補</span>
           {withMine && <span><i className="k-mine" />自分の予定</span>}
@@ -94,23 +155,7 @@ export function CircleMonth({ circle, y, m, onMove }: { circle: Circle; y: numbe
           ))}
         </div>
         <label className="switch"><span>自分の予定を重ねる</span><input type="checkbox" checked={withMine} onChange={e => setWithMine(e.target.checked)} /><i aria-hidden /></label>
-      </section>
-
-      <section className="panel daylist">
-        <h3>📅 {selInMonth ? fmt(sel) : fmt(sel)} の予定</h3>
-        {list.length === 0 && <p className="muted" style={{ margin: 0 }}>この日の予定はありません。</p>}
-        {list.map(r => {
-          const cl = r.kind !== 'mine' && r.kind !== 'poll' ? clashes({ date: r.date, start: r.start, end: r.end }, busy, r.key) : [];
-          return (
-            <button key={r.key} type="button" className={`day-row k-${r.kind}`} onClick={r.onOpen}>
-              <span className="ic" aria-hidden>{KIND_ICON[r.kind]}</span>
-              <span className="tx"><b>{r.title}</b><small>{r.start ? tm(r.start, r.end) : '時間未定'}{cl.length > 0 && <span className="clash-mark">・自分の予定と重なる</span>}</small></span>
-              <span className={`kind-tag k-${r.kind}`}>{r.badge || KIND_LABEL[r.kind]}</span>
-              <span className="chev" aria-hidden>›</span>
-            </button>
-          );
-        })}
-      </section>
+      </details>
     </div>
   );
 }
