@@ -52,13 +52,14 @@ export async function loadData(meId: string): Promise<Data> {
     sb.from('reminder_prefs').select('*').eq('user_id', meId).maybeSingle(),
   ]);
   // 推しカード（0012 をまだ実行していなくても、ほかの画面は動くようにする）
-  const [cards, marks, themes, entries, tvotes, tips] = await Promise.all([
+  const [cards, marks, themes, entries, tvotes, tips, editors] = await Promise.all([
     all(() => sb.from('movie_cards').select('*').order('created_at', { ascending: false }).order('id')),
     all(() => sb.from('movie_card_marks').select('card_id,user_id,kind').order('card_id').order('user_id').order('kind')),
     all(() => sb.from('card_themes').select('*').order('created_at', { ascending: false }).order('id')),
     all(() => sb.from('theme_entries').select('theme_id,card_id,added_by,created_at').order('created_at').order('theme_id').order('card_id')),
     all(() => sb.from('theme_votes').select('theme_id,card_id,user_id').order('theme_id').order('card_id')),
     sb.from('tutorial_seen').select('seen').eq('user_id', meId).maybeSingle(),
+    all(() => sb.from('event_editors').select('event_id,user_id').order('event_id').order('user_id')),
   ]);
   const err = [profiles, circles, members, events, responses, polls, options, votes, personal, groups, groupMembers, pollAud, eventAud, auds, avail, shares, answers, status, aslots, prefs].find(r => r.error);
   if (err?.error) throw err.error;
@@ -91,6 +92,7 @@ export async function loadData(meId: string): Promise<Data> {
     themes: (themes.error ? [] : themes.data || []) as CardTheme[],
     themeEntries: (entries.error ? [] : entries.data || []) as ThemeEntry[],
     themeVotes: (tvotes.error ? [] : tvotes.data || []) as ThemeVote[],
+    eventEditors: (editors.error ? [] : editors.data || []) as { event_id: string; user_id: string }[],
     prefs: { ...DEFAULT_PREFS, ...((prefs.data || {}) as Partial<ReminderPrefs>) },
   };
 }

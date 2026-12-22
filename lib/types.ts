@@ -157,6 +157,8 @@ export type Data = {
   themeEntries: ThemeEntry[];
   /** 自分の投票だけ */
   themeVotes: ThemeVote[];
+  /** 予定ごとの「編集できる人」（0028 より前は空） */
+  eventEditors: { event_id: string; user_id: string }[];
 };
 
 export type MovieCard = {

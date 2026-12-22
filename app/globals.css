@@ -1106,3 +1106,14 @@ table.matrix th:first-child,table.matrix td:first-child{white-space:normal;overf
 .confirm-box p{margin:0}
 .confirm-box ul{margin:4px 0 0;padding-left:1.2em}
 .rep-dates .warn-s{display:block;color:var(--maybe);font-weight:600}
+
+/* 予定の「編集できる人」 */
+.editors{border:1px solid var(--line);border-radius:12px;padding:10px 14px;display:grid;gap:10px}
+.editors>summary{cursor:pointer;font-weight:700;font-size:14.5px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.editors>summary small{font-weight:400;color:var(--muted);font-size:12px}
+.editors[open]{padding-bottom:14px}
+.ed-list{display:grid;gap:6px}
+.ed-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;font-size:14px}
+.ed-add{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ed-add select{flex:1;min-width:160px}
+.ed-add .check{width:100%;font-size:13px}

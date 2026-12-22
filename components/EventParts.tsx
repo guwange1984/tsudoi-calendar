@@ -5,7 +5,7 @@ import { emptyChatTrash } from '@/lib/chatTrash';
 import { useChatLive } from '@/lib/chatLive';
 import type { Audience, EventRow, MovieCard } from '@/lib/types';
 import {
-  AUDIENCE_ALL, TIME_PRESETS, REACTIONS, at, circleClashes, nthWeekday, repeatDates, repeatLabel, WD, type NthRule, audienceOf, audienceText, audienceUsers, busyOf, slotFor, canManage, circleVar, clashText, clashes, errMsg, feeByExpect, feePer, splitFee, fmt, gcalUrl, hm, isFull,
+  AUDIENCE_ALL, TIME_PRESETS, REACTIONS, at, circleClashes, nthWeekday, repeatDates, repeatLabel, WD, type NthRule, audienceOf, audienceText, audienceUsers, busyOf, slotFor, canManage, circleVar, clashText, clashes, editorsOf, errMsg, feeByExpect, roleIn, feePer, splitFee, fmt, gcalUrl, hm, isFull,
   iso, left, myStatus, nameOf, off, parse, responsesOf, rsvpClosed, tm, waitlist, yen, yesCount,
 } from '@/lib/util';
 import { ArmButton, Avatar, copyText, useApp } from './ctx';
@@ -206,7 +206,7 @@ export function EventModal({ id }: { id: string }) {
 
       {mgr && (
         <div className="mf">
-          <span className="muted">{e.created_by === data.meId ? 'あなたが作成した予定です' : '管理者として編集できます'}</span>
+          <span className="muted">{e.created_by === data.meId ? 'あなたが作成した予定です' : roleIn(data, e.circle_id) === 'admin' ? '管理者として編集できます' : '編集を任されています'}</span>
           <div className="row">
             <button className="btn sm" onClick={() => open(<EventForm circleId={e.circle_id} edit={e} />)}>編集</button>
             <ArmButton onConfirm={() => del(false)}>{series > 1 ? 'この回を削除' : '削除'}</ArmButton>
@@ -214,7 +214,55 @@ export function EventModal({ id }: { id: string }) {
           </div>
         </div>
       )}
+      {mgr && <EditorsBox e={e} series={series} />}
     </>
+  );
+}
+
+/** 予定の「編集できる人」：作った人・管理者・編集できる人が、あとから足したり外したりする */
+function EditorsBox({ e, series }: { e: EventRow; series: number }) {
+  const { data, reload, toast } = useApp();
+  const eds = editorsOf(data, e.id);
+  const cands = audienceUsers(data, 'event', e)
+    .filter(u => u !== e.created_by && !eds.includes(u) && roleIn(data, e.circle_id, u) && roleIn(data, e.circle_id, u) !== 'guest')
+    .sort((a, b) => nameOf(data, a).localeCompare(nameOf(data, b), 'ja'));
+  const [pick, setPick] = useState('');
+  const [all, setAll] = useState(true);
+  const [busy, setBusy] = useState(false);
+  async function setEditor(u: string, on: boolean) {
+    if (busy || !u) return;
+    setBusy(true);
+    const { error } = await supabase().rpc('set_event_editor', { p_event: e.id, p_user: u, p_on: on, p_series: series > 1 && all });
+    setBusy(false);
+    if (error) return toast(/set_event_editor|schema cache|Could not find/i.test(error.message) ? 'この機能は、データベースの更新（supabase/migrations/0028_event_editors.sql）のあとで使えます' : errMsg(error));
+    setPick('');
+    await reload();
+    toast(on ? `${nameOf(data, u)}さんが、この予定を編集できるようになりました` : `${nameOf(data, u)}さんを、編集できる人から外しました`);
+  }
+  return (
+    <details className="editors">
+      <summary>✏️ 編集できる人（{1 + eds.length}人）<small>あとから、ほかのメンバーに編集を任せられます</small></summary>
+      <div className="ed-list">
+        <div className="ed-row"><Avatar p={data.profiles[e.created_by || '']} size={26} /><span>{nameOf(data, e.created_by)}</span><span className="st yes">作った人</span></div>
+        {eds.map(u => (
+          <div className="ed-row" key={u}>
+            <Avatar p={data.profiles[u]} size={26} /><span>{nameOf(data, u)}{u === data.meId && <span className="muted">（あなた）</span>}</span>
+            <ArmButton className="btn sm ghost" armedLabel="もう一度押すと外す" onConfirm={() => setEditor(u, false)}>外す</ArmButton>
+          </div>
+        ))}
+      </div>
+      {cands.length > 0 ? (
+        <div className="ed-add">
+          <select value={pick} onChange={x => setPick(x.target.value)} aria-label="編集を任せる人">
+            <option value="">編集を任せる人を選ぶ</option>
+            {cands.map(u => <option key={u} value={u}>{nameOf(data, u)}</option>)}
+          </select>
+          <button type="button" className="btn sm primary" disabled={!pick || busy} onClick={() => setEditor(pick, true)}>追加する</button>
+          {series > 1 && <label className="check"><input type="checkbox" checked={all} onChange={x => setAll(x.target.checked)} />この回以降の繰り返し（{series}回）すべてに</label>}
+        </div>
+      ) : <p className="muted" style={{ margin: 0, fontSize: 13 }}>ほかに選べるメンバーはいません。</p>}
+      <p className="muted" style={{ margin: 0, fontSize: 12 }}>編集できる人は、作った人と同じように、予定の編集・削除・会費のチェック・チャットの書き込みの削除ができます。管理者は、いつでもすべての予定を編集できます。</p>
+    </details>
   );
 }
 

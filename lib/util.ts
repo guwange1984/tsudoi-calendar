@@ -115,8 +115,13 @@ export function groupInviteLink(code: string) {
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   return `${origin}/g/${code}`;
 }
-export function canManage(data: Data, x: { circle_id: string; created_by: string | null }) {
-  return x.created_by === data.meId || roleIn(data, x.circle_id) === 'admin';
+export function canManage(data: Data, x: { id?: string; circle_id: string; created_by: string | null }) {
+  return x.created_by === data.meId || roleIn(data, x.circle_id) === 'admin'
+    || (!!x.id && (data.eventEditors || []).some(r => r.event_id === x.id && r.user_id === data.meId));
+}
+/** 予定の「編集できる人」（作った人以外） */
+export function editorsOf(data: Data, eventId: string) {
+  return (data.eventEditors || []).filter(r => r.event_id === eventId).map(r => r.user_id);
 }
 export function myCircles(data: Data) {
   const ids = new Set(data.members.filter(m => m.user_id === data.meId).map(m => m.circle_id));
