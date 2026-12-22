@@ -1,6 +1,7 @@
 'use client';
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { supabase } from '@/lib/supabase/client';
+import { useChatLive } from '@/lib/chatLive';
 import { canManage, circleVar, errMsg, fmt, iso, nameOf, tm, yesCount } from '@/lib/util';
 import { Avatar, useApp, type ChatSum } from './ctx';
 import { EventModal } from './EventParts';
@@ -181,9 +182,14 @@ export function ChatRoom({ eventId, onBack }: { eventId: string; onBack: () => v
   useEffect(() => {
     lastCount.current = 0;
     load();
-    const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 5000);
-    return () => clearInterval(t);
+    // Realtime が使えないときのための定期的な読み込み・画面に戻ったときもすぐ読み直す
+    const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 10000);
+    const onVis = () => { if (document.visibilityState === 'visible') load(); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', onVis); };
   }, [load]);
+  // 新しい書き込み・編集・削除・スタンプがあったら、すぐ読み直す
+  useChatLive(eventId, () => { if (document.visibilityState === 'visible') load(); });
 
   useEffect(() => {
     if (!msgs) return;

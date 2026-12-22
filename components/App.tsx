@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase/client';
 import { SUPABASE_KEY, SUPABASE_URL, keyKind, projectHost } from '@/lib/supabase/env';
 import { loadData, migrationHint, signInWithDiscord } from '@/lib/load';
 import { emptyChatTrash } from '@/lib/chatTrash';
+import { startChatLive, useChatLive } from '@/lib/chatLive';
 import type { Circle, Data } from '@/lib/types';
 import {
   answered, busyOf, circleVar, clashes, myAnswerHere, myDraft, optionWhen, errMsg, fmtDT, myCircles, myStatus, optionsOf, parse, roleIn,
@@ -87,6 +88,9 @@ function AppMain() {
     if (error) { if (/my_chats|schema cache|does not exist|Could not find/i.test(error.message)) setChats(null); return; }
     setChats(Object.fromEntries(((rows as ChatSum[]) || []).map(r => [r.event_id, r])));
   }, [userId]);
+  // チャットの新着をすぐ受け取り、未読の数とチャット一覧を読み直す
+  useEffect(() => { if (userId) return startChatLive(); }, [userId]);
+  useChatLive(null, () => { if (userId) refreshChats(); }, 800);
   useEffect(() => {
     if (!userId) return;
     refreshChats();
