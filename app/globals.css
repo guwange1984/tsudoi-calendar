@@ -1000,6 +1000,7 @@ table.matrix td.best.vo{background:var(--yes-soft)}
 .chat-msg .pic{display:block;border-radius:10px;overflow:hidden;max-width:min(100%,360px)}
 .chat-msg .pic img{display:block;width:100%;height:auto;max-height:420px;object-fit:cover}
 .chat-msg .pic.loading{padding:30px 10px;background:var(--surface-2);color:var(--muted);font-size:13px;text-align:center}
+.chat-msg .pic.expired{padding:14px 12px;background:var(--surface-2);color:var(--muted);font-size:13px;border:1px dashed var(--line)}
 .mreacts{display:flex;flex-wrap:wrap;gap:6px}
 .mreacts button{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:2px 10px;font-size:15px;cursor:pointer;color:var(--fg)}
 .mreacts button span{font-size:12px;font-weight:600}

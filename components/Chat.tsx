@@ -9,7 +9,7 @@ import { EventModal } from './EventParts';
 export const MSG_STAMPS = ['👍', '🎉', '😂', '🙏', '👀', '🔥'];
 const MAX_LEN = 2000;
 
-export type ChatMsg = { id: string; event_id: string; user_id: string; body: string; created_at: string; reply_to?: string | null; image_path?: string | null; edited_at?: string | null };
+export type ChatMsg = { id: string; event_id: string; user_id: string; body: string; created_at: string; reply_to?: string | null; image_path?: string | null; image_expired?: boolean; edited_at?: string | null };
 type Reaction = { comment_id: string; user_id: string; emoji: string };
 
 const hhmm = (s: string) => { const d = new Date(s); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
@@ -217,7 +217,7 @@ export function ChatRoom({ eventId, onBack }: { eventId: string; onBack: () => v
   async function saveEdit() {
     if (!editing || sending) return;
     const body = text.replace(/\s+$/, '');
-    if (!body.trim() && !editing.image_path) return toast('文章を入れてください（消したいときは「削除する」を使ってください）');
+    if (!body.trim() && !editing.image_path && !editing.image_expired) return toast('文章を入れてください（消したいときは「削除する」を使ってください）');
     if (body.length > MAX_LEN) return toast(`${MAX_LEN}文字までです（いま${body.length}文字）`);
     setSending(true);
     const { error } = await supabase().from('event_comments').update({ body }).eq('id', editing.id);
@@ -330,13 +330,14 @@ export function ChatRoom({ eventId, onBack }: { eventId: string; onBack: () => v
           </div>
           {m.reply_to !== undefined && m.reply_to !== null && (
             <button type="button" className="quote" onClick={() => jumpTo(m.reply_to!)}>
-              {quoted ? <><b>{nameOf(data, quoted.user_id)}</b><span>{previewText(quoted.body, quoted.image_path) || ' '}</span></> : <span className="muted">削除された書き込み</span>}
+              {quoted ? <><b>{nameOf(data, quoted.user_id)}</b><span>{previewText(quoted.body, quoted.image_path || quoted.image_expired) || ' '}</span></> : <span className="muted">削除された書き込み</span>}
             </button>
           )}
           {m.body && <p className="txt"><Linkify text={m.body} /></p>}
           {m.image_path && (urls[m.image_path]
             ? <a href={urls[m.image_path]} target="_blank" rel="noopener noreferrer" className="pic"><img src={urls[m.image_path]} alt="添付された画像" loading="lazy" /></a>
             : <div className="pic loading">画像を読み込み中…</div>)}
+          {!m.image_path && m.image_expired && <div className="pic expired">🖼 画像は保存期間（予定の日から90日）が過ぎたため削除されました</div>}
           {groups.length > 0 && (
             <div className="mreacts">
               {groups.map(g => (
@@ -378,7 +379,7 @@ export function ChatRoom({ eventId, onBack }: { eventId: string; onBack: () => v
         )}
         {replyTo && (
           <div className="cbar">
-            <span>↩ <b>{nameOf(data, replyTo.user_id)}</b> への返信：{previewText(replyTo.body, replyTo.image_path).slice(0, 40)}</span>
+            <span>↩ <b>{nameOf(data, replyTo.user_id)}</b> への返信：{previewText(replyTo.body, replyTo.image_path || replyTo.image_expired).slice(0, 40)}</span>
             <button type="button" aria-label="返信をやめる" onClick={() => setReplyTo(null)}>×</button>
           </div>
         )}
@@ -425,7 +426,7 @@ export function ChatBox({ eventId, comments }: { eventId: string; comments: Chat
       {last.length === 0 ? <p className="muted" style={{ margin: 0, fontSize: 13 }}>まだ書き込みはありません。参加する人どうしで連絡に使えます。</p> : last.map(m => (
         <div className="cb-m" key={m.id}>
           <Avatar p={data.profiles[m.user_id]} size={28} />
-          <div><small><b>{nameOf(data, m.user_id).split(/[\s　]/)[0]}</b> {whenShort(m.created_at)}</small><span>{previewText(m.body, m.image_path)}</span></div>
+          <div><small><b>{nameOf(data, m.user_id).split(/[\s　]/)[0]}</b> {whenShort(m.created_at)}</small><span>{previewText(m.body, m.image_path || m.image_expired)}</span></div>
         </div>
       ))}
       <button type="button" className="btn primary" onClick={() => { close(); openChat(eventId); }}>チャットを開く</button>
