@@ -140,6 +140,8 @@ export function ChatRoom({ eventId, onBack }: { eventId: string; onBack: () => v
   const [replyTo, setReplyTo] = useState<ChatMsg | null>(null);
   const [editing, setEditing] = useState<ChatMsg | null>(null);
   const [files, setFiles] = useState<{ f: File; url: string }[]>([]);
+  const [dragging, setDragging] = useState(false);
+  const dragDepth = useRef(0);
   const [sending, setSending] = useState(false);
   const [menu, setMenu] = useState<ChatMsg | null>(null);
   const [flash, setFlash] = useState('');
@@ -209,6 +211,26 @@ export function ChatRoom({ eventId, onBack }: { eventId: string; onBack: () => v
   function pick(ev: React.ChangeEvent<HTMLInputElement>) {
     const list = Array.from(ev.target.files || []);
     ev.target.value = '';
+    addFiles(list);
+  }
+  /** パソコンでドラッグ＆ドロップ・貼り付け（Ctrl+V）した画像も、同じように入れる */
+  const hasFiles = (ev: React.DragEvent) => Array.from(ev.dataTransfer?.types || []).includes('Files');
+  const onDragEnter = (ev: React.DragEvent) => { if (!hasFiles(ev) || editing) return; ev.preventDefault(); dragDepth.current += 1; setDragging(true); };
+  const onDragOver = (ev: React.DragEvent) => { if (!hasFiles(ev) || editing) return; ev.preventDefault(); ev.dataTransfer.dropEffect = 'copy'; };
+  const onDragLeave = (ev: React.DragEvent) => { if (!hasFiles(ev)) return; dragDepth.current = Math.max(0, dragDepth.current - 1); if (!dragDepth.current) setDragging(false); };
+  const onDrop = (ev: React.DragEvent) => {
+    if (!hasFiles(ev)) return;
+    ev.preventDefault(); dragDepth.current = 0; setDragging(false);
+    if (editing) return toast('書き込みを直している間は、画像を入れられません');
+    addFiles(Array.from(ev.dataTransfer.files || []));
+  };
+  const onPaste = (ev: React.ClipboardEvent) => {
+    const imgs = Array.from(ev.clipboardData?.files || []).filter(f => /^image\//.test(f.type));
+    if (!imgs.length || editing) return;
+    ev.preventDefault();
+    addFiles(imgs);
+  };
+  function addFiles(list: File[]) {
     if (!list.length) return;
     const ok: File[] = [];
     const skipped: string[] = [];
@@ -389,7 +411,8 @@ export function ChatRoom({ eventId, onBack }: { eventId: string; onBack: () => v
   }
 
   return (
-    <div className="chat-room">
+    <div className={`chat-room ${dragging ? 'dragging' : ''}`} onDragEnter={onDragEnter} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
+      {dragging && <div className="chat-drop" aria-hidden><span>🖼️ ここに画像を落とすと、送る画像に入ります（{MAX_FILES}枚まで）</span></div>}
       <button className="btn sm ghost back" onClick={onBack}>‹ チャット一覧</button>
       <section className="chat-head" style={circle ? circleVar(circle.color) : undefined}>
         <div>
@@ -436,7 +459,7 @@ export function ChatRoom({ eventId, onBack }: { eventId: string; onBack: () => v
         <div className="crow">
           <button type="button" className="cimg" aria-label="画像を添付" onClick={() => fileIn.current?.click()} disabled={sending || !!editing || files.length >= MAX_FILES}>🖼️</button>
           <input ref={fileIn} type="file" accept="image/*" multiple hidden onChange={pick} />
-          <textarea ref={taRef} rows={1} placeholder="メッセージを書く" value={text} maxLength={MAX_LEN}
+          <textarea onPaste={onPaste} ref={taRef} rows={1} placeholder="メッセージを書く" value={text} maxLength={MAX_LEN}
             onChange={ev => { setText(ev.target.value); ev.target.style.height = ''; ev.target.style.height = `${Math.min(ev.target.scrollHeight, 160)}px`; }}
             onKeyDown={ev => { if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); send(); } }} />
           <button type="button" className="csend" aria-label="送信" onClick={send} disabled={sending || (!text.trim() && !files.length && !editing?.image_path)}>{sending ? '…' : editing ? '✓' : '➤'}</button>

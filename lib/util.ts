@@ -4,6 +4,63 @@ export const WD = ['日', '月', '火', '水', '木', '金', '土'];
 export const REACTIONS = ['👍', '🎉', '😂', '🙏', '👀', '🔥'];
 export const TIMES = Array.from({ length: 96 }, (_, i) => `${p2(Math.floor(i / 4))}:${p2((i % 4) * 15)}`);
 export const REPEAT: Record<string, [string, number]> = { weekly: ['毎週', 7], biweekly: ['隔週', 14], monthly: ['毎月', 0] };
+/** その日が「第何◯曜日」か。最後の週なら last=true */
+export function nthWeekday(date: string) {
+  const d = parse(date);
+  const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  return { nth: Math.ceil(d.getDate() / 7), wd: d.getDay(), last: d.getDate() + 7 > last };
+}
+/** 繰り返しの名前（Discordのお知らせ・予定の印に使う） */
+export function repeatLabel(rep: string, start: string) {
+  const { nth, wd } = nthWeekday(start);
+  if (rep === 'monthly_nth') return `毎月第${nth}${WD[wd]}曜`;
+  if (rep === 'monthly_last') return `毎月最終${WD[wd]}曜`;
+  return REPEAT[rep]?.[0] || '';
+}
+/** 繰り返しで作る日付（第5◯曜日がない月はとばす） */
+export function repeatDates(start: string, rep: string, n: number): string[] {
+  const s = parse(start);
+  const out: string[] = [];
+  if (rep === 'monthly_nth' || rep === 'monthly_last') {
+    const { nth, wd } = nthWeekday(start);
+    for (let k = 0; out.length < n && k < n * 3; k++) {
+      const y = s.getFullYear(), m = s.getMonth() + k;
+      const first = new Date(y, m, 1);
+      const firstWd = (wd - first.getDay() + 7) % 7 + 1; // その月の最初の◯曜日
+      const days = new Date(y, m + 1, 0).getDate();
+      let day: number;
+      if (rep === 'monthly_last') { day = firstWd; while (day + 7 <= days) day += 7; }
+      else { day = firstWd + (nth - 1) * 7; if (day > days) continue; }
+      out.push(iso(new Date(y, m, day)));
+    }
+    return out;
+  }
+  for (let k = 0; k < n; k++) {
+    if (rep === 'monthly') {
+      // 31日などがない月は、その月の最後の日にする
+      const y = s.getFullYear(), m = s.getMonth() + k;
+      const days = new Date(y, m + 1, 0).getDate();
+      out.push(iso(new Date(y, m, Math.min(s.getDate(), days))));
+    } else {
+      const d = new Date(s); d.setDate(d.getDate() + (REPEAT[rep]?.[1] || 0) * k); out.push(iso(d));
+    }
+  }
+  return out;
+}
+/** 同じサークルで、時間が重なる予定（時刻なしの予定は、その日いっぱいとみなす） */
+export function circleClashes(data: Data, circleId: string, date: string, start: string | null, end: string | null, exclude: Set<string>) {
+  const range = (a: string | null, b: string | null): [number, number] => {
+    if (!a) return [0, 24 * 60];
+    const s0 = mins(a); let e0 = b ? mins(b) : s0 + 60;
+    if (e0 <= s0) e0 += 24 * 60;
+    return [s0, e0];
+  };
+  const [s1, e1] = range(start, end);
+  return data.events.filter(x => x.circle_id === circleId && x.date === date && !exclude.has(x.id) && (() => {
+    const [s2, e2] = range(x.start_time, x.end_time);
+    return s1 < e2 && s2 < e1;
+  })());
+}
 
 export function p2(n: number) { return String(n).padStart(2, '0'); }
 export function iso(d: Date) { return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`; }

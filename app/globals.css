@@ -1094,3 +1094,14 @@ table.matrix th:first-child,table.matrix td:first-child{white-space:normal;overf
 /* 「閉じる」の下のすき間から、うしろの表が見えないようにする */
 .ans-send{bottom:-22px;margin-bottom:-22px;padding-bottom:22px;background:linear-gradient(to top,var(--surface) 80%,transparent)}
 @media (max-width:760px){.ans-send{bottom:calc(-20px - env(safe-area-inset-bottom,0px));margin-bottom:calc(-20px - env(safe-area-inset-bottom,0px));padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}}
+
+/* チャット：パソコンで画像をドラッグ＆ドロップ */
+.chat-drop{position:fixed;inset:12px;z-index:40;border:3px dashed var(--accent);border-radius:18px;background:color-mix(in srgb,var(--accent-soft) 85%,transparent);display:grid;place-items:center;pointer-events:none}
+.chat-drop span{background:var(--surface);color:var(--accent);font-weight:700;font-size:17px;padding:14px 20px;border-radius:14px;box-shadow:var(--shadow)}
+
+/* 予定を作る：繰り返しの日付と、作る前の確認 */
+.rep-dates{margin:0;font-size:13px;color:var(--muted);line-height:1.6}
+.rep-dates b{color:var(--fg)}
+.confirm-box{display:grid;gap:8px;background:var(--maybe-soft);border:2px solid var(--maybe);border-radius:12px;padding:12px 14px;font-size:14px}
+.confirm-box p{margin:0}
+.confirm-box ul{margin:4px 0 0;padding-left:1.2em}

@@ -5,7 +5,7 @@ import { emptyChatTrash } from '@/lib/chatTrash';
 import { useChatLive } from '@/lib/chatLive';
 import type { Audience, EventRow, MovieCard } from '@/lib/types';
 import {
-  AUDIENCE_ALL, TIME_PRESETS, REACTIONS, REPEAT, at, audienceOf, audienceText, audienceUsers, busyOf, slotFor, canManage, circleVar, clashText, clashes, errMsg, feeByExpect, feePer, splitFee, fmt, gcalUrl, hm, isFull,
+  AUDIENCE_ALL, TIME_PRESETS, REACTIONS, at, circleClashes, nthWeekday, repeatDates, repeatLabel, WD, audienceOf, audienceText, audienceUsers, busyOf, slotFor, canManage, circleVar, clashText, clashes, errMsg, feeByExpect, feePer, splitFee, fmt, gcalUrl, hm, isFull,
   iso, left, myStatus, nameOf, off, parse, responsesOf, rsvpClosed, tm, waitlist, yen, yesCount,
 } from '@/lib/util';
 import { ArmButton, Avatar, copyText, useApp } from './ctx';
@@ -247,12 +247,25 @@ export function EventForm({ circleId, edit, date, card }: { circleId: string; ed
   const [aud, setAud] = useState<Audience>(edit ? audienceOf(data, 'event', edit) : { ...AUDIENCE_ALL });
   const [err, setErr] = useState('');
   const [saving, setSaving] = useState(false);
+  // 繰り返し・同じサークルの予定との重なりは、作る前に一度確かめる
+  const [confirmSig, setConfirmSig] = useState('');
   const set = (k: keyof typeof f) => (v: string | boolean) => setF(s => ({ ...s, [k]: v }));
   const laterInSeries = edit?.series_id ? data.events.filter(x => x.series_id === edit.series_id && x.date > edit.date).length : 0;
   const cl = f.date ? clashes({ date: f.date, start: f.start || null, end: f.end || null }, busyOf(data), edit?.id) : [];
   const advOpen = !!edit && (!!edit.capacity || !!edit.rsvp_by || edit.fee_type !== 'none');
   const sat = (() => { const x = new Date(); x.setDate(x.getDate() + ((6 - x.getDay() + 7) % 7)); return iso(x); })();
   const dateChips: [string, string][] = [['今日', off(0)], ['明日', off(1)], ['今週末', sat]];
+
+  const nw = f.date ? nthWeekday(f.date) : null;
+  const repOpts: [string, string][] = [['weekly', '毎週'], ['biweekly', '隔週'], ['monthly', '毎月（同じ日）'],
+    ...(nw ? [['monthly_nth', `毎月 第${nw.nth}${WD[nw.wd]}曜日`] as [string, string]] : []),
+    ...(nw?.last ? [['monthly_last', `毎月 最終${WD[nw.wd]}曜日`] as [string, string]] : [])];
+  const rep = repOpts.some(([k]) => k === f.rep) ? f.rep : '';
+  const repDates = !edit && rep && f.date ? repeatDates(f.date, rep, parseInt(f.cnt, 10)) : [];
+  const curStart = f.start || null, curEnd = curStart ? f.end || null : null;
+  const curDates = edit ? [f.date] : rep ? repDates : [f.date];
+  const curSig = JSON.stringify([curDates, curStart, curEnd, f.title.trim()]);
+  const confirming = !!confirmSig && confirmSig === curSig;
 
   async function submit(ev: React.FormEvent) {
     ev.preventDefault();
@@ -275,6 +288,16 @@ export function EventForm({ circleId, edit, date, card }: { circleId: string; ed
       slot: slotFor(start, end), audience_all: aud.all,
       ...(card ? { movie_card_id: card.id } : {}),
     };
+    // 作る日（繰り返しならすべての回）と、同じサークルで時間が重なる予定
+    const dates = edit ? [f.date] : rep ? repDates : [f.date];
+    const exclude = new Set<string>(edit ? [edit.id, ...(edit.series_id ? data.events.filter(x => x.series_id === edit.series_id).map(x => x.id) : [])] : []);
+    const hits = dates.flatMap(d => circleClashes(data, circleId, d, start, end, exclude));
+    const sig = JSON.stringify([dates, start, end, f.title.trim()]);
+    if ((hits.length > 0 || (!edit && rep)) && confirmSig !== sig) {
+      setConfirmSig(sig);
+      setErr('');
+      return;
+    }
     setSaving(true);
     const sb = supabase();
     let error;
@@ -287,15 +310,13 @@ export function EventForm({ circleId, edit, date, card }: { circleId: string; ed
       if (!error && later.length) ({ error } = await sb.from('events').update(row).in('id', later));
       if (!error && aud.all) error = await saveAudience('event', ids, aud);
     } else {
-      const n = f.rep ? parseInt(f.cnt, 10) : 1;
-      const sid = f.rep ? crypto.randomUUID() : null;
-      const rows = Array.from({ length: n }, (_, k) => {
-        const d = parse(f.date);
-        if (f.rep === 'monthly') d.setMonth(d.getMonth() + k);
-        else if (f.rep) d.setDate(d.getDate() + REPEAT[f.rep][1] * k);
+      const sid = rep ? crypto.randomUUID() : null;
+      const label = rep ? repeatLabel(rep, f.date) : '';
+      const rows = dates.map((ds, k) => {
+        const d = parse(ds);
         let rb: string | null = f.rsvpBy || null;
         if (rb && k) { const shift = Math.round((d.getTime() - parse(f.date).getTime()) / 864e5); const r = parse(rb); r.setDate(r.getDate() + shift); rb = iso(r); }
-        return { ...row, circle_id: circleId, created_by: data.meId, date: iso(d), rsvp_by: rb, series_id: sid, series_index: k, repeat_label: f.rep ? REPEAT[f.rep][0] : '' };
+        return { ...row, circle_id: circleId, created_by: data.meId, date: ds, rsvp_by: rb, series_id: sid, series_index: k, repeat_label: label };
       });
       const ins = await sb.from('events').insert(rows).select('id');
       error = ins.error;
@@ -306,7 +327,7 @@ export function EventForm({ circleId, edit, date, card }: { circleId: string; ed
     jump(f.date);
     close();
     await reload();
-    toast(edit ? '予定を保存しました' : f.rep ? `${f.cnt}回分の予定を作成しました` : '予定を作成しました');
+    toast(edit ? '予定を保存しました' : rep ? `${dates.length}回分の予定を作成しました` : '予定を作成しました');
   }
 
   return (
@@ -351,16 +372,20 @@ export function EventForm({ circleId, edit, date, card }: { circleId: string; ed
           {!edit && (
             <div className="g2">
               <label>繰り返し
-                <select id="f-rep" value={f.rep} onChange={e => set('rep')(e.target.value)}>
-                  <option value="">しない</option><option value="weekly">毎週</option><option value="biweekly">隔週</option><option value="monthly">毎月（同じ日）</option>
+                <select id="f-rep" value={rep} onChange={e => set('rep')(e.target.value)}>
+                  <option value="">しない</option>
+                  {repOpts.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
                 </select>
               </label>
               <label>回数
-                <select id="f-cnt" value={f.cnt} onChange={e => set('cnt')(e.target.value)} disabled={!f.rep}>
+                <select id="f-cnt" value={f.cnt} onChange={e => set('cnt')(e.target.value)} disabled={!rep}>
                   {[2, 3, 4, 5, 6, 8, 10, 12].map(n => <option key={n}>{n}</option>)}
                 </select>
               </label>
             </div>
+          )}
+          {repDates.length > 0 && (
+            <p className="rep-dates"><b>作られる日（{repDates.length}回）：</b>{repDates.map(fmt).join('、')}</p>
           )}
           <div className="g2">
             <label>定員（空欄で制限なし）<input type="number" id="f-cap" min={1} max={500} inputMode="numeric" value={f.cap} onChange={e => set('cap')(e.target.value)} placeholder="例：8" /></label>
@@ -394,9 +419,27 @@ export function EventForm({ circleId, edit, date, card }: { circleId: string; ed
       )}
       {!edit && !card && <button type="button" className="linkish to-poll" onClick={() => open(<PollForm circleId={circleId} />)}>日にちが決まっていないときは「みんなの都合を聞く」 ›</button>}
       <div className="err">{err}</div>
+      {(() => {
+        if (!confirming) return null;
+        const start = curStart, end = curEnd, dates = curDates;
+        const exclude = new Set<string>(edit ? [edit.id, ...(edit.series_id ? data.events.filter(x => x.series_id === edit.series_id).map(x => x.id) : [])] : []);
+        const hits = dates.flatMap(d => circleClashes(data, circleId, d, start, end, exclude));
+        return (
+          <div className="confirm-box" role="alert">
+            {!edit && rep && <p><b>🔁 {dates.length}回分の予定をまとめて作ります。</b>日付をもう一度確かめてください：{dates.map(fmt).join('、')}</p>}
+            {hits.length > 0 && (
+              <div>
+                <p><b>⚠ 同じサークルの予定と時間が重なっています（{hits.length}件）</b></p>
+                <ul>{hits.slice(0, 6).map(x => <li key={x.id}>{fmt(x.date)} {x.start_time ? tm(x.start_time, x.end_time) : '時間未定'}「{x.title}」</li>)}{hits.length > 6 && <li>ほか{hits.length - 6}件</li>}</ul>
+              </div>
+            )}
+            <p className="muted" style={{ margin: 0 }}>よければ、下の「{edit ? 'このまま保存する' : 'このまま作る'}」を押してください。</p>
+          </div>
+        );
+      })()}
       <div className="fa">
         <button type="button" className="btn ghost" onClick={close}>キャンセル</button>
-        <button className="btn primary" disabled={saving}>{edit ? '保存する' : card ? '上映会を作る' : '予定を作る'}</button>
+        <button className="btn primary" disabled={saving}>{confirming ? (edit ? 'このまま保存する' : 'このまま作る') : edit ? '保存する' : card ? '上映会を作る' : '予定を作る'}</button>
       </div>
     </form>
   );
