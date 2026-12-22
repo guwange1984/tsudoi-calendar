@@ -6,7 +6,8 @@ import {
   AUDIENCE_ALL, TIME_PRESETS, REACTIONS, REPEAT, at, audienceOf, audienceText, audienceUsers, busyOf, slotFor, canManage, circleVar, clashText, clashes, errMsg, feeByExpect, feePer, splitFee, fmt, gcalUrl, hm, isFull,
   iso, left, myStatus, nameOf, off, parse, responsesOf, rsvpClosed, tm, waitlist, yen, yesCount,
 } from '@/lib/util';
-import { ArmButton, Avatar, useApp } from './ctx';
+import { ArmButton, Avatar, copyText, useApp } from './ctx';
+import { eventShareText } from '@/lib/share';
 import { TimeSelect } from './Calendar';
 import { AudiencePicker, LimitedBadge, audienceError, saveAudience } from './Audience';
 import { CardView } from './Cards';
@@ -195,6 +196,7 @@ export function EventModal({ id }: { id: string }) {
         </div>
       </section>
 
+      <button type="button" className="btn add-cal" onClick={() => copyText(eventShareText(data, e, window.location.origin), toast, 'コピーしました。Discordに貼り付けてください')}>📋 Discord用にコピー（説明文つき）</button>
       <a className="btn add-cal" href={gcalUrl({ title: e.title, date: e.date, start: e.start_time, end: e.end_time, place: e.place, desc: e.description })} target="_blank" rel="noopener noreferrer">📅 カレンダーに追加（Googleカレンダー）</a>
 
       {mgr && (

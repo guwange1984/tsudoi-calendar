@@ -1,5 +1,5 @@
-import type { CardTheme, Data, MovieCard } from './types';
-import { fmt, fmtDT, nameOf } from './util';
+import type { CardTheme, Data, EventRow, MovieCard } from './types';
+import { fmt, fmtDT, nameOf, tm } from './util';
 
 const stars = (n: number | null) => (n ? '★'.repeat(n) + '☆'.repeat(5 - n) : '');
 
@@ -38,4 +38,21 @@ export function themeShareText(data: Data, t: CardTheme, origin: string) {
     `👉 ${phase === 'submit' ? '候補を出す' : phase === 'vote' ? '投票する' : '見る'}：${origin}/?theme=${t.id}`,
   ];
   return lines.filter(Boolean).join('\n').slice(0, 1700);
+}
+
+/** 予定をDiscordに自分で貼るための文面（説明文込み） */
+export function eventShareText(data: Data, e: EventRow, origin: string) {
+  const fee = e.fee_type === 'per' ? `1人 ${e.fee_amount.toLocaleString()}円`
+    : e.fee_type === 'split' ? `合計 ${e.fee_amount.toLocaleString()}円を割り勘${e.fee_expect ? `（${e.fee_expect}人集まったら1人 約${(Math.ceil(e.fee_amount / e.fee_expect / 10) * 10).toLocaleString()}円）` : ''}` : '';
+  const lines = [
+    `${e.type === 'vc' ? '🎧' : '📅'} **${e.title}**`,
+    `🗓 ${fmt(e.date)} ${e.start_time ? tm(e.start_time, e.end_time) : '時間未定'}`,
+    e.place ? `📍 ${e.type === 'vc' ? 'チャンネル：' : ''}${e.place}` : '',
+    e.capacity ? `🎟 定員 ${e.capacity}人` : '',
+    e.rsvp_by ? `⏰ 出欠の締め切り ${fmt(e.rsvp_by)}` : '',
+    fee ? `💴 会費 ${fee}` : '',
+    e.description ? `\n${e.description}\n` : '',
+    `👉 出欠・チャットはこちら：${origin}/?event=${e.id}`,
+  ];
+  return lines.filter(Boolean).join('\n').replace(/\n{3,}/g, '\n\n').slice(0, 1900);
 }
