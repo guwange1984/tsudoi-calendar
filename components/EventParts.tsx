@@ -298,6 +298,14 @@ export function EventForm({ circleId, edit, date, card }: { circleId: string; ed
   const [saving, setSaving] = useState(false);
   // 繰り返し・同じサークルの予定との重なりは、作る前に一度確かめる
   const [confirmSig, setConfirmSig] = useState('');
+  // Discordのお知らせ：@everyone と追加のチャンネル（0030 より前は出さない）
+  const [chans, setChans] = useState<{ id: string; name: string }[] | null>(null);
+  const [everyone, setEveryone] = useState(false);
+  const [pickCh, setPickCh] = useState<string[]>([]);
+  useEffect(() => {
+    if (edit) return;
+    supabase().rpc('circle_channel_list', { p_circle: circleId }).then(({ data: d, error }) => setChans(error ? null : ((d as { id: string; name: string }[]) || [])));
+  }, [circleId, edit]);
   const set = (k: keyof typeof f) => (v: string | boolean) => setF(s => ({ ...s, [k]: v }));
   const laterInSeries = edit?.series_id ? data.events.filter(x => x.series_id === edit.series_id && x.date > edit.date).length : 0;
   const cl = f.date ? clashes({ date: f.date, start: f.start || null, end: f.end || null }, busyOf(data), edit?.id) : [];
@@ -338,6 +346,9 @@ export function EventForm({ circleId, edit, date, card }: { circleId: string; ed
       slot: slotFor(start, end), audience_all: aud.all,
       // 0029を実行していなくても動くように、選んだとき（と、外すとき）だけ送る
       ...(f.icon ? { icon: f.icon } : edit?.icon ? { icon: null } : {}),
+      // 0030：Discordの最初のお知らせに @everyone／追加のチャンネル（作るときだけ・選んだときだけ送る）
+      ...(!edit && aud.all && everyone ? { notify_everyone: true } : {}),
+      ...(!edit && aud.all && pickCh.length ? { notify_channels: pickCh } : {}),
       ...(card ? { movie_card_id: card.id } : {}),
     };
     // 作る日（繰り返しならすべての回）と、同じサークルで時間が重なる予定
@@ -427,6 +438,25 @@ export function EventForm({ circleId, edit, date, card }: { circleId: string; ed
         <input type="text" id="f-place" maxLength={60} value={f.place} onChange={e => set('place')(e.target.value)} placeholder="例：オンライン（Discord）／ VC：#雑談" />
       </div>
       <div className="fsec"><AudiencePicker data={data} circleId={circleId} value={aud} onChange={setAud} what="予定" /></div>
+      {!edit && chans !== null && (
+        <div className="fsec dc-opts">
+          <h3 className="fh">📣 Discordのお知らせ</h3>
+          {!aud.all ? <p className="muted" style={{ margin: 0, fontSize: 13 }}>「サークルのみんな」に見せる予定だけ、Discordにお知らせが流れます。</p> : (
+            <>
+              <label className="check"><input type="checkbox" checked={everyone} onChange={x => setEveryone(x.target.checked)} />最初のお知らせに <b>@everyone</b> を付ける</label>
+              {everyone && <p className="muted warn-s" style={{ margin: 0, fontSize: 12 }}>チャンネルの全員に通知が届きます。大事なお知らせのときだけ使ってください（前日などのリマインドには付きません）。</p>}
+              {chans.length > 0 && (
+                <div className="dc-ch">
+                  <small>ほかにも告知するチャンネル（最初のお知らせだけ）</small>
+                  {chans.map(c => (
+                    <label key={c.id} className="check"><input type="checkbox" checked={pickCh.includes(c.id)} onChange={x => setPickCh(cur => x.target.checked ? [...cur, c.id] : cur.filter(i => i !== c.id))} />{c.name}</label>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
       <details className="adv fsec" open={advOpen || !!f.desc}>
         <summary>⚙️ くわしい設定<small>詳細・定員・締め切り・繰り返し・会費など</small></summary>
         <div className="in">

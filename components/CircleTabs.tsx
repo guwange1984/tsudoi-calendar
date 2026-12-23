@@ -207,6 +207,7 @@ export function NotifyTab({ circle }: { circle: Circle }) {
           </div>
         </section>
       ) : <p className="hint">お知らせの設定は、サークルの管理者が変えられます。投稿先：{circle.notify_channel}</p>}
+      {role === 'admin' && <ExtraChannels circle={circle} />}
       <div className="cols">
         <section className="panel">
           <h2>これから送るお知らせ</h2>
@@ -231,3 +232,63 @@ export function NotifyTab({ circle }: { circle: Circle }) {
   );
 }
 
+
+/** 追加の告知チャンネル（予定を作るときに選ぶと、最初のお知らせをそこにも送る）。管理者だけ */
+type Channel = { id: string; name: string; webhook_url: string };
+function ExtraChannels({ circle }: { circle: Circle }) {
+  const { toast } = useApp();
+  const [list, setList] = useState<Channel[] | null | 'missing'>(null);
+  const [name, setName] = useState('');
+  const [url, setUrl] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function load() {
+    const { data: d, error } = await supabase().from('circle_channels').select('id,name,webhook_url').eq('circle_id', circle.id).order('created_at');
+    if (error) return setList(/circle_channels|schema cache|does not exist|Could not find/i.test(error.message) ? 'missing' : []);
+    setList((d as Channel[]) || []);
+  }
+  useEffect(() => { load(); }, [circle.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  async function add(ev: React.FormEvent) {
+    ev.preventDefault();
+    const n = name.trim(), u = url.trim();
+    if (!n) return toast('チャンネルの名前を入れてください');
+    if (!/^https:\/\/(discord\.com|discordapp\.com|ptb\.discord\.com|canary\.discord\.com)\/api\/webhooks\//.test(u)) return toast('DiscordのWebhook URLを貼り付けてください（https://discord.com/api/webhooks/… で始まるもの）');
+    setBusy(true);
+    const { error } = await supabase().from('circle_channels').insert({ circle_id: circle.id, name: n, webhook_url: u });
+    setBusy(false);
+    if (error) return toast(errMsg(error));
+    setName(''); setUrl('');
+    toast(`「${n}」を追加しました`);
+    load();
+  }
+  async function remove(c: Channel) {
+    const { error } = await supabase().from('circle_channels').delete().eq('id', c.id);
+    if (error) return toast(errMsg(error));
+    toast(`「${c.name}」を外しました`);
+    load();
+  }
+  if (list === 'missing') {
+    return <section className="panel"><h2>📣 追加の告知チャンネル</h2><p className="note" style={{ margin: 0 }}>この機能は、データベースの更新（supabase/migrations/0030_discord_channels.sql）のあとで使えます。</p></section>;
+  }
+  return (
+    <section className="panel xch">
+      <h2>📣 追加の告知チャンネル</h2>
+      <p className="muted" style={{ margin: 0, fontSize: 14 }}>基本の投稿先のほかに、チャンネルを登録できます。予定を作るときにチャンネルを選ぶと、最初のお知らせ（新しい予定）だけを、そのチャンネルにも同時に投稿します。</p>
+      {list === null ? <p className="muted">読み込み中…</p> : list.length === 0 ? <p className="muted" style={{ margin: 0 }}>まだありません。</p> : (
+        <div className="xch-list">
+          {list.map(c => (
+            <div className="xch-row" key={c.id}>
+              <b>{c.name}</b><small className="muted">…{c.webhook_url.slice(-6)}</small>
+              <ArmButton className="btn sm ghost" armedLabel="もう一度押すと外す" onConfirm={() => remove(c)}>外す</ArmButton>
+            </div>
+          ))}
+        </div>
+      )}
+      <form className="xch-add" onSubmit={add}>
+        <label>チャンネルの名前（表示用）<input type="text" value={name} maxLength={40} onChange={e => setName(e.target.value)} placeholder="例：#集会のお知らせ" /></label>
+        <label>そのチャンネルのWebhook URL<input type="text" value={url} onChange={e => setUrl(e.target.value)} placeholder="https://discord.com/api/webhooks/…" autoComplete="off" /></label>
+        <button className="btn primary sm" disabled={busy}>追加する</button>
+      </form>
+      <p className="hint">Webhook URLの作り方は、基本の投稿先と同じです（チャンネルの設定 →「連携サービス」→「ウェブフック」→「新しいウェブフック」→「ウェブフックURLをコピー」）。URLは管理者にしか見えません。予定を作る人には、チャンネルの名前だけが見えます。</p>
+    </section>
+  );
+}

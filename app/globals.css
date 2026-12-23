@@ -1140,3 +1140,14 @@ table.matrix th:first-child,table.matrix td:first-child{white-space:normal;overf
 /* 横スクロールの列が、フォーム全体を横に広げないようにする */
 .icon-pick-wrap{width:0;min-width:100%;display:grid;gap:4px}
 .icon-pick{max-width:100%}
+
+/* Discordのお知らせ（@everyone・追加のチャンネル） */
+.dc-opts{display:grid;gap:8px}
+.dc-opts .warn-s{color:var(--maybe);font-weight:600}
+.dc-ch{display:grid;gap:4px;border-top:1px dashed var(--line);padding-top:8px}
+.dc-ch>small{font-size:13px;font-weight:600;color:var(--muted)}
+.xch-list{display:grid;gap:6px}
+.xch-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.xch-add{display:grid;gap:8px}
+.xch-add .btn{justify-self:start}
+.dc-opts h3.fh{margin:0;font-size:15px;font-weight:700}
