@@ -1,7 +1,8 @@
--- 0030：Discordのお知らせに「@everyone」を付ける／追加の告知チャンネル
+-- 0030：Discordのお知らせに「@everyone」を付ける／追加の告知チャンネル／予定の説明文を載せる
 -- ・予定を作るときに「@everyone を付ける」を選べる（付くのは最初のお知らせだけ。リマインドには付けない）
 -- ・サークルの設定で、基本の告知チャンネルのほかに「追加のチャンネル」（名前とウェブフックURL）を登録できる
 -- ・予定を作るときに追加のチャンネルを選ぶと、基本のチャンネルと同時に、そのチャンネルにも最初のお知らせを送る
+-- ・新しい予定のお知らせに、予定の説明文（詳細）も載せる
 -- グループや一部の人だけの予定は、これまでどおり、どのチャンネルにも流しません。
 
 -------------------------------------------------------------------------------
@@ -50,6 +51,10 @@ declare
   link text := coalesce(app_link('/?event=' || new.id), '');
   msg text;
   ch record;
+  -- 説明文（長いときは途中まで。Discordの1回の投稿は2000文字まで）
+  desc_part text := case when btrim(coalesce(new.description, '')) <> ''
+    then E'\n\n' || case when char_length(new.description) > 800 then left(new.description, 800) || '…' else new.description end || E'\n'
+    else '' end;
 begin
   select * into c from circles where id = new.circle_id;
   if new.series_index <> 0 or not new.audience_all then return new; end if;
@@ -57,12 +62,14 @@ begin
     msg := '📅 新しい予定「' || new.title || '」' || new.repeat_label || '・' || jp_time_range(new.start_time, new.end_time)
       || '（初回 ' || jp_date(new.date) || '）'
       || case when new.place <> '' then E'\n場所：' || new.place else '' end
+      || desc_part
       || E'\n参加の回答はカレンダーからどうぞ' || case when link <> '' then E'\n👉 ' || link else '' end;
   else
     msg := '📅 新しい予定「' || new.title || '」' || jp_date(new.date) || ' ' || jp_time_range(new.start_time, new.end_time)
       || case when new.place <> '' then E'\n場所：' || new.place else '' end
       || case when new.capacity is not null then E'\n定員' || new.capacity || '人' else '' end
       || case when new.rsvp_by is not null then '・出欠締め切り ' || jp_date(new.rsvp_by) else '' end
+      || desc_part
       || E'\n参加の回答はカレンダーからどうぞ' || case when link <> '' then E'\n👉 ' || link else '' end;
   end if;
   if new.notify_everyone then msg := '@everyone ' || msg; end if;

@@ -437,6 +437,11 @@ export function EventForm({ circleId, edit, date, card }: { circleId: string; ed
         <label className="fl" htmlFor="f-place">📍 場所</label>
         <input type="text" id="f-place" maxLength={60} value={f.place} onChange={e => set('place')(e.target.value)} placeholder="例：オンライン（Discord）／ VC：#雑談" />
       </div>
+      <div className="fsec">
+        <label className="fl" htmlFor="f-desc">📝 説明文<small className="muted" style={{ fontWeight: 400, fontSize: 12, marginLeft: 8 }}>Discordのお知らせにも載ります</small></label>
+        <textarea id="f-desc" maxLength={500} value={f.desc} onChange={e => set('desc')(e.target.value)} placeholder="内容、持ち物、集合場所、初参加の方へのひとことなど" />
+        <small className="muted" style={{ textAlign: 'right' }}>{f.desc.length}/500</small>
+      </div>
       <div className="fsec"><AudiencePicker data={data} circleId={circleId} value={aud} onChange={setAud} what="予定" /></div>
       {!edit && chans !== null && (
         <div className="fsec dc-opts">
@@ -457,10 +462,9 @@ export function EventForm({ circleId, edit, date, card }: { circleId: string; ed
           )}
         </div>
       )}
-      <details className="adv fsec" open={advOpen || !!f.desc}>
-        <summary>⚙️ くわしい設定<small>詳細・定員・締め切り・繰り返し・会費など</small></summary>
+      <details className="adv fsec" open={advOpen}>
+        <summary>⚙️ くわしい設定<small>定員・締め切り・繰り返し・会費など</small></summary>
         <div className="in">
-          <label>詳細<textarea id="f-desc" maxLength={500} value={f.desc} onChange={e => set('desc')(e.target.value)} placeholder="持ち物、初参加の方へのひとことなど" /></label>
           {!edit && (
             <div className="g2">
               <label>繰り返し
