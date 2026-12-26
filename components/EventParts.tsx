@@ -91,15 +91,25 @@ export function EventModal({ id }: { id: string }) {
   }
   async function del(all: boolean) {
     const sb = supabase();
+    // つづきの会（二次会・三次会…）を先に消す（データベースの決まりが「まとめて消える」になっていなくても消えるように）
+    const roots = all && e!.series_id ? data.events.filter(x => x.series_id === e!.series_id && x.date >= e!.date).map(x => x.id) : [id];
+    const desc: string[] = [];
+    const q0 = [...roots];
+    while (q0.length && desc.length < 200) { const cur = q0.shift()!; for (const k of data.events.filter(x => x.parent_event_id === cur)) { desc.push(k.id); q0.push(k.id); } }
+    if (desc.length) await sb.from('events').delete().in('id', desc);
     const q = all && e!.series_id
       ? sb.from('events').delete().eq('series_id', e!.series_id).gte('date', e!.date)
       : sb.from('events').delete().eq('id', id);
     const { error } = await q;
     if (error) return toast(errMsg(error));
+    // まだ残っているつづきの会（ほかの人が作ったもので、権限がなく消せなかったもの）
+    let left = 0;
+    if (desc.length) { const { data: rest } = await sb.from('events').select('id').in('id', desc); left = (rest as { id: string }[] | null)?.length || 0; }
     void emptyChatTrash(); // チャットの画像も消す
     close();
     await reload();
-    toast(all ? '以降の繰り返しをすべて削除しました' : kids > 0 ? `予定と、つづきの${kids}件を削除しました` : '予定を削除しました');
+    toast(left > 0 ? `削除しました。ほかの人が作ったつづきの会（${left}件）は、権限がないため残っています`
+      : all ? '以降の繰り返しをすべて削除しました' : kids > 0 ? `予定と、つづきの${kids}件を削除しました` : '予定を削除しました');
   }
 
   return (
