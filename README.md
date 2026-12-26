@@ -52,6 +52,7 @@ Discordのサークル向け、会員制の予定共有カレンダーです。
    - `supabase/migrations/0028_event_editors.sql`
    - `supabase/migrations/0029_event_icon.sql`
    - `supabase/migrations/0030_discord_channels.sql`
+   - `supabase/migrations/0031_second_party.sql`
 2. Discord Developer Portal でアプリを作り、OAuth2 の Redirect に
    `https://<SupabaseのプロジェクトURL>/auth/v1/callback` を登録する
 3. Supabase の Authentication → Providers → Discord を有効にし、Client ID と Client Secret を入れる

@@ -1151,3 +1151,8 @@ table.matrix th:first-child,table.matrix td:first-child{white-space:normal;overf
 .xch-add{display:grid;gap:8px}
 .xch-add .btn{justify-self:start}
 .dc-opts h3.fh{margin:0;font-size:15px;font-weight:700}
+
+/* 二次会 */
+.sp-box{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;border:1px dashed var(--line);border-radius:12px;padding:10px 14px}
+.sp-box div{display:grid;min-width:0}
+.sp-box small{font-size:12px;color:var(--muted)}

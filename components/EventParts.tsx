@@ -118,6 +118,12 @@ export function EventModal({ id }: { id: string }) {
         {e.capacity && <div><span className="ic" aria-hidden>🎟</span><span>定員 {yes}/{e.capacity}人{full ? '（満員）' : ''}{wl.length ? `・キャンセル待ち${wl.length}人` : ''}</span></div>}
         {e.rsvp_by && <div><span className="ic" aria-hidden>⏰</span><span>出欠の締め切り {fmt(e.rsvp_by)}{closed ? '（締め切りました）' : `（${left(at(e.rsvp_by))}）`}</span></div>}
         {per !== null && <div><span className="ic" aria-hidden>💴</span><span>会費 1人 {byExp ? `約${yen(per)}（${e.fee_expect}人集まった場合）` : yen(per)}</span></div>}
+        {(() => { const pe = e.parent_event_id ? data.events.find(x => x.id === e.parent_event_id) : undefined; return pe ? (
+          <div><span className="ic" aria-hidden>↩</span><button type="button" className="linkish" onClick={() => open(<EventModal id={pe.id} />)}>一次会：{pe.title}（{pe.start_time ? tm(pe.start_time, pe.end_time) : '時間未定'}）</button></div>
+        ) : null; })()}
+        {data.events.filter(x => x.parent_event_id === e.id).map(k => (
+          <div key={k.id}><span className="ic" aria-hidden>🍻</span><button type="button" className="linkish" onClick={() => open(<EventModal id={k.id} />)}>二次会：{k.title}（{k.start_time ? tm(k.start_time, k.end_time) : '時間未定'}）</button></div>
+        ))}
         <div className="muted small"><span className="ic" aria-hidden>✏️</span><span>作成：{nameOf(data, e.created_by)}</span></div>
       </div>
       {e.capacity && <div className={`capbar ${full ? 'full' : ''}`}><i style={{ width: `${Math.min(100, (yes / e.capacity) * 100)}%` }} /></div>}
@@ -214,10 +220,20 @@ export function EventModal({ id }: { id: string }) {
           </div>
         </div>
       )}
+      {mgr && !e.parent_event_id && (
+        <div className="sp-box">
+          <div><b>🍻 二次会</b><small>同じ日・一次会のあとの時間で作れます。出欠は別に答えてもらいます</small></div>
+          <button type="button" className="btn" onClick={() => open(<EventForm circleId={e.circle_id} parent={e} />)}>＋ 二次会を作る</button>
+        </div>
+      )}
       {mgr && <EditorsBox e={e} series={series} />}
     </>
   );
 }
+
+/** 二次会の開始：一次会の終わり（なければ開始の2時間後、時刻なしなら21:00） */
+function secondStart(e: EventRow) { return e.end_time ? hm(e.end_time) : e.start_time ? addHours(hm(e.start_time), 2) : '21:00'; }
+function addHours(t: string, h: number) { const [a, b] = t.split(':').map(Number); const m = Math.min(a * 60 + b + h * 60, 23 * 60 + 45); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; }
 
 /** 予定の「編集できる人」：作った人・管理者・編集できる人が、あとから足したり外したりする */
 function EditorsBox({ e, series }: { e: EventRow; series: number }) {
@@ -269,18 +285,18 @@ function EditorsBox({ e, series }: { e: EventRow; series: number }) {
 // 「都合を聞く」の昼・午後・夜・夜遅めと同じ時間
 const TIME_CHIPS = [...TIME_PRESETS.map(p => ({ l: `${p.label} ${p.start}〜`, s: p.start as string, e: p.end as string })), { l: '時間未定', s: '', e: '' }];
 
-export function EventForm({ circleId, edit, date, card }: { circleId: string; edit?: EventRow; date?: string; card?: MovieCard }) {
+export function EventForm({ circleId, edit, date, card, parent }: { circleId: string; edit?: EventRow; date?: string; card?: MovieCard; parent?: EventRow }) {
   const { data, reload, toast, close, jump, tour, open } = useApp();
   useEffect(() => {
     if (!edit) tour('event', [{ sel: '#f-title', text: 'タイトルと日にちだけで作れます。時間や場所、くわしい設定は空欄のままでもOKです。' }]);
   }, [tour]); // eslint-disable-line react-hooks/exhaustive-deps
   const c = data.circles.find(x => x.id === circleId)!;
   const [f, setF] = useState({
-    type: edit?.type || 'event',
-    title: edit?.title || (card ? `推し映画「${card.title}」`.slice(0, 40) : ''),
-    date: edit?.date || date || off(0),
-    start: edit ? hm(edit.start_time) : '19:00',
-    end: edit ? hm(edit.end_time) : '21:00',
+    type: edit?.type || parent?.type || 'event',
+    title: edit?.title || (parent ? `${parent.title}（二次会）`.slice(0, 40) : card ? `推し映画「${card.title}」`.slice(0, 40) : ''),
+    date: edit?.date || parent?.date || date || off(0),
+    start: edit ? hm(edit.start_time) : parent ? secondStart(parent) : '19:00',
+    end: edit ? hm(edit.end_time) : parent ? addHours(secondStart(parent), 2) : '21:00',
     place: edit?.place || '',
     desc: edit?.description || (card ? [card.point, card.runtime ? `上映時間：約${card.runtime}分` : '', card.caution ? `注意点：${card.caution}` : ''].filter(Boolean).join('\n').slice(0, 500) : ''),
     rep: '',
@@ -291,9 +307,12 @@ export function EventForm({ circleId, edit, date, card }: { circleId: string; ed
     fee: edit?.fee_amount ? String(edit.fee_amount) : '',
     feeExp: edit?.fee_expect ? String(edit.fee_expect) : '',
     syncSeries: true,
-    icon: edit?.icon || '',
+    icon: edit?.icon || (parent ? '🍻' : ''),
   });
-  const [aud, setAud] = useState<Audience>(edit ? audienceOf(data, 'event', edit) : { ...AUDIENCE_ALL });
+  // 二次会も、はじめは一次会と同じ相手に見せる（二次会から参加する人もいるため）
+  const [aud, setAud] = useState<Audience>(edit ? audienceOf(data, 'event', edit)
+    : parent ? audienceOf(data, 'event', parent)
+    : { ...AUDIENCE_ALL });
   const [err, setErr] = useState('');
   const [saving, setSaving] = useState(false);
   // 繰り返し・同じサークルの予定との重なりは、作る前に一度確かめる
@@ -350,6 +369,7 @@ export function EventForm({ circleId, edit, date, card }: { circleId: string; ed
       ...(!edit && aud.all && everyone ? { notify_everyone: true } : {}),
       ...(!edit && aud.all && pickCh.length ? { notify_channels: pickCh } : {}),
       ...(card ? { movie_card_id: card.id } : {}),
+      ...(parent && !edit ? { parent_event_id: parent.id } : {}),
     };
     // 作る日（繰り返しならすべての回）と、同じサークルで時間が重なる予定
     const dates = edit ? [f.date] : rep ? repDates : [f.date];
@@ -384,18 +404,20 @@ export function EventForm({ circleId, edit, date, card }: { circleId: string; ed
       const ins = await sb.from('events').insert(rows).select('id');
       error = ins.error;
       if (!error && !aud.all) error = await saveAudience('event', (ins.data || []).map((r: { id: string }) => r.id), aud);
+      // 二次会を一部の人だけに見せるときは、Discordに流れないので、その人たちにプッシュ通知で知らせる
+      if (!error && parent && !aud.all) for (const r of (ins.data || []) as { id: string }[]) await supabase().rpc('notify_event_people', { p_event: r.id });
     }
     setSaving(false);
     if (error) return setErr(errMsg(error));
     jump(dates[0] || f.date);
     close();
     await reload();
-    toast(edit ? '予定を保存しました' : rep ? `${dates.length}回分の予定を作成しました` : '予定を作成しました');
+    toast(edit ? '予定を保存しました' : parent ? (aud.all ? '二次会を作りました' : '二次会を作りました。見せる相手の人に通知を送りました') : rep ? `${dates.length}回分の予定を作成しました` : '予定を作成しました');
   }
 
   return (
     <form onSubmit={submit} className="evform">
-      <div className="mh"><h2>{edit ? '予定を編集' : card ? '上映会を作る' : '予定を作る'}</h2><span className="muted">{c.name}のカレンダーに追加されます{card && `。推しカード「${card.title}」と結びつき、カードは「上映予定」に移ります`}</span></div>
+      <div className="mh"><h2>{edit ? '予定を編集' : parent ? '二次会を作る' : card ? '上映会を作る' : '予定を作る'}</h2><span className="muted">{parent ? `「${parent.title}」の二次会です。出欠は一次会とは別に答えてもらいます。ふつうの予定と同じように、Discordにもお知らせが流れます` : `${c.name}のカレンダーに追加されます`}{!parent && card && `。推しカード「${card.title}」と結びつき、カードは「上映予定」に移ります`}</span></div>
       <div className="fsec">
         <label className="fl" htmlFor="f-title">✏️ タイトル</label>
         <input type="text" id="f-title" required maxLength={40} autoFocus value={f.title} onChange={e => set('title')(e.target.value)} placeholder="例：ゲームの集まり" />

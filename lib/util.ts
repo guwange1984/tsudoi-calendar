@@ -217,6 +217,7 @@ export function errMsg(e: unknown) {
   }
   if (/poll_options_slot_time/.test(m)) return 'データベースの更新（supabase/migrations/0016_free_times.sql）がまだのため、この時刻では保存できません。管理者に伝えてください。';
   if (/'icon' column|column "icon"|events\.icon|icon of 'events'/.test(m)) return 'データベースの更新（supabase/migrations/0029_event_icon.sql）がまだのため、アイコンを保存できません。管理者に伝えてください。';
+  if (/parent_event_id|notify_event_people/.test(m)) return 'データベースの更新（supabase/migrations/0031_second_party.sql）がまだのため、二次会を作れません。管理者に伝えてください。';
   if (/fee_expect/.test(m)) return 'データベースの更新（supabase/migrations/0020_fee_expect.sql）がまだのため、参加見込みを保存できません。管理者に伝えてください。';
   if (/ゲストの役割は変えられません|役割が正しくありません/.test(m)) return 'データベースの更新（supabase/migrations/0021_guest_role.sql）がまだのため、ゲスト・メンバーの切り替えができません。';
   return m.replace(/^.*?ERROR:\s*/, '');
