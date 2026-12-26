@@ -1163,3 +1163,6 @@ table.matrix th:first-child,table.matrix td:first-child{white-space:normal;overf
 .with-second .check{color:var(--fg);font-weight:700;font-size:15px}
 .with-second small{color:var(--muted)}
 .with-second .ws-time{color:var(--accent);font-weight:700;font-size:13.5px}
+.ev-missing{display:grid;gap:8px}
+.ev-missing h2{margin:0;font-size:18px}
+.ev-missing p{margin:0;line-height:1.8}

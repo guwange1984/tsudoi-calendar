@@ -6,7 +6,7 @@ import { useChatLive } from '@/lib/chatLive';
 import type { Audience, EventRow, MovieCard } from '@/lib/types';
 import {
   AUDIENCE_ALL, TIME_PRESETS, REACTIONS, at, circleClashes, nthWeekday, repeatDates, repeatLabel, WD, type NthRule, audienceOf, audienceText, audienceUsers, busyOf, slotFor, canManage, circleVar, clashText, clashes, editorsOf, EVENT_ICONS, eventIcon, errMsg, feeByExpect, roleIn, feePer, splitFee, fmt, gcalUrl, hm, isFull,
-  iso, left, myStatus, nameOf, off, parse, responsesOf, rsvpClosed, tm, waitlist, yen, yesCount,
+  iso, left, myCircles, myStatus, nameOf, off, parse, responsesOf, rsvpClosed, tm, waitlist, yen, yesCount,
 } from '@/lib/util';
 import { ArmButton, Avatar, copyText, useApp } from './ctx';
 import { eventShareText } from '@/lib/share';
@@ -41,7 +41,7 @@ export function EventModal({ id }: { id: string }) {
   // チャットに新着があったら、予定の詳細のチャット欄も読み直す
   useChatLive(id, () => loadExtra(), 800);
 
-  if (!e) return <p className="muted">この予定は削除されました。</p>;
+  if (!e) return <EventMissing />;
   const c = data.circles.find(x => x.id === e.circle_id)!;
   const mv = myStatus(data, e.id);
   const mgr = canManage(data, e);
@@ -240,6 +240,22 @@ export function EventModal({ id }: { id: string }) {
       ); })()}
       {mgr && <EditorsBox e={e} series={series} />}
     </>
+  );
+}
+
+/** 予定が見つからないとき（未参加・見せる相手に入っていない・削除済み）の案内 */
+export function EventMissing() {
+  const { data } = useApp();
+  const inAny = myCircles(data).length > 0;
+  return (
+    <div className="ev-missing">
+      <h2>この予定は見られません</h2>
+      {inAny ? (
+        <p className="muted">次のどれかだと思われます。<br />・まだ参加していないサークルの予定<br />・「見せる相手」に入っていない予定<br />・削除された予定<br />参加していないサークルの予定なら、そのサークルの招待リンクから参加すると見られます。</p>
+      ) : (
+        <p className="muted">まだサークルに参加していないため、予定が見られません。<b>管理者から届いた招待リンク</b>を押して、最後に「参加する」を押すと見られるようになります。</p>
+      )}
+    </div>
   );
 }
 

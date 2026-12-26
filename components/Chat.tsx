@@ -4,7 +4,7 @@ import { supabase } from '@/lib/supabase/client';
 import { useChatLive } from '@/lib/chatLive';
 import { canManage, circleVar, eventIcon, errMsg, fmt, iso, nameOf, tm, yesCount } from '@/lib/util';
 import { Avatar, useApp, type ChatSum } from './ctx';
-import { EventModal } from './EventParts';
+import { EventMissing, EventModal } from './EventParts';
 
 export const MSG_STAMPS = ['👍', '🎉', '😂', '🙏', '👀', '🔥'];
 const MAX_LEN = 2000;
@@ -203,7 +203,7 @@ export function ChatRoom({ eventId, onBack }: { eventId: string; onBack: () => v
     ]);
   }, [msgs === null]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!e) return <section className="panel"><p className="muted">この予定は削除されました。</p><button className="btn" onClick={onBack}>‹ チャット一覧</button></section>;
+  if (!e) return <section className="panel"><EventMissing /><button className="btn" onClick={onBack}>‹ チャット一覧</button></section>;
   const circle = data.circles.find(c => c.id === e.circle_id);
   const byId = new Map((msgs || []).map(m => [m.id, m]));
   const canDelete = (m: ChatMsg) => m.user_id === data.meId || canManage(data, e);

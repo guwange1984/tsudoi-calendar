@@ -258,7 +258,7 @@ function AppMain() {
       <main className={`wrap ${view === 'chat' && ui.chatEvent ? 'in-room' : ''}`}>
         {mine.length === 0 && (view === 'my' || view === 'home') && (
           <div className="alert" style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}>
-            まだサークルに入っていません。招待リンクを押すか、「その他」→「サークルを追加」から参加・作成してください。
+            まだサークルに入っていません。招待リンクを押すか、右上の「…」→「サークルを追加」から参加・作成してください。
           </div>
         )}
         {view === 'home' ? <HomeView key={homeKey} onGo={goView} />
@@ -511,7 +511,7 @@ export function Login({ next = '/' }: { next?: string }) {
   );
 }
 
-/** サークルの設定（「その他」から）：メンバー・招待／Discordお知らせ */
+/** サークルの設定（右上の「…」から）：メンバー・招待／Discordお知らせ */
 function SettingsView({ circle, tab, setTab, onBack }: { circle: Circle; tab: 'mem' | 'news'; setTab: (t: Tab) => void; onBack: () => void }) {
   const { data } = useApp();
   const admin = roleIn(data, circle.id) === 'admin';
