@@ -58,6 +58,8 @@ export function EventModal({ id }: { id: string }) {
   const yesList = rs.filter(r => r.status === 'yes').map(r => r.user_id);
   const paid = new Set(extra.payments.map(p => p.user_id));
   const series = e.series_id ? data.events.filter(x => x.series_id === e.series_id && x.date >= e.date).length : 0;
+  // この予定につながる二次会・三次会…の数（消すと一緒に消える）
+  const kids = (() => { let n = 0; const q = [e.id]; while (q.length && n < 50) { const id = q.shift()!; for (const k of data.events.filter(x => x.parent_event_id === id)) { n += 1; q.push(k.id); } } return n; })();
   const lock = closed && !mgr;
 
   async function rsvp(v: 'yes' | 'maybe' | 'no') {
@@ -97,7 +99,7 @@ export function EventModal({ id }: { id: string }) {
     void emptyChatTrash(); // チャットの画像も消す
     close();
     await reload();
-    toast(all ? '以降の繰り返しをすべて削除しました' : '予定を削除しました');
+    toast(all ? '以降の繰り返しをすべて削除しました' : kids > 0 ? `予定と、つづきの${kids}件を削除しました` : '予定を削除しました');
   }
 
   return (
@@ -119,10 +121,10 @@ export function EventModal({ id }: { id: string }) {
         {e.rsvp_by && <div><span className="ic" aria-hidden>⏰</span><span>出欠の締め切り {fmt(e.rsvp_by)}{closed ? '（締め切りました）' : `（${left(at(e.rsvp_by))}）`}</span></div>}
         {per !== null && <div><span className="ic" aria-hidden>💴</span><span>会費 1人 {byExp ? `約${yen(per)}（${e.fee_expect}人集まった場合）` : yen(per)}</span></div>}
         {(() => { const pe = e.parent_event_id ? data.events.find(x => x.id === e.parent_event_id) : undefined; return pe ? (
-          <div><span className="ic" aria-hidden>↩</span><button type="button" className="linkish" onClick={() => open(<EventModal id={pe.id} />)}>一次会：{pe.title}（{pe.start_time ? tm(pe.start_time, pe.end_time) : '時間未定'}）</button></div>
+          <div><span className="ic" aria-hidden>↩</span><button type="button" className="linkish" onClick={() => open(<EventModal id={pe.id} />)}>{partName(chainDepth(data, pe))}：{pe.title}（{pe.start_time ? tm(pe.start_time, pe.end_time) : '時間未定'}）</button></div>
         ) : null; })()}
         {data.events.filter(x => x.parent_event_id === e.id).map(k => (
-          <div key={k.id}><span className="ic" aria-hidden>🍻</span><button type="button" className="linkish" onClick={() => open(<EventModal id={k.id} />)}>二次会：{k.title}（{k.start_time ? tm(k.start_time, k.end_time) : '時間未定'}）</button></div>
+          <div key={k.id}><span className="ic" aria-hidden>🍻</span><button type="button" className="linkish" onClick={() => open(<EventModal id={k.id} />)}>{partName(chainDepth(data, e) + 1)}：{k.title}（{k.start_time ? tm(k.start_time, k.end_time) : '時間未定'}）</button></div>
         ))}
         <div className="muted small"><span className="ic" aria-hidden>✏️</span><span>作成：{nameOf(data, e.created_by)}</span></div>
       </div>
@@ -215,21 +217,35 @@ export function EventModal({ id }: { id: string }) {
           <span className="muted">{e.created_by === data.meId ? 'あなたが作成した予定です' : roleIn(data, e.circle_id) === 'admin' ? '管理者として編集できます' : '編集を任されています'}</span>
           <div className="row">
             <button className="btn sm" onClick={() => open(<EventForm circleId={e.circle_id} edit={e} />)}>編集</button>
-            <ArmButton onConfirm={() => del(false)}>{series > 1 ? 'この回を削除' : '削除'}</ArmButton>
+            <ArmButton armedLabel={kids > 0 ? `もう一度押すと削除（つづきの${kids}件も消えます）` : 'もう一度押すと削除'} onConfirm={() => del(false)}>{series > 1 ? 'この回を削除' : '削除'}</ArmButton>
             {series > 1 && <ArmButton onConfirm={() => del(true)}>以降{series}回を削除</ArmButton>}
           </div>
         </div>
       )}
-      {mgr && !e.parent_event_id && (
+      {mgr && chainDepth(data, e) < 9 && (() => { const next = partName(chainDepth(data, e) + 1), cur = partName(chainDepth(data, e)); return (
         <div className="sp-box">
-          <div><b>🍻 二次会</b><small>同じ日・一次会のあとの時間で作れます。出欠は別に答えてもらいます</small></div>
-          <button type="button" className="btn" onClick={() => open(<EventForm circleId={e.circle_id} parent={e} />)}>＋ 二次会を作る</button>
+          <div><b>🍻 {next}</b><small>同じ日・{cur}のあとの時間で作れます。出欠は別に答えてもらいます</small></div>
+          <button type="button" className="btn" onClick={() => open(<EventForm circleId={e.circle_id} parent={e} />)}>＋ {next}を作る</button>
         </div>
-      )}
+      ); })()}
       {mgr && <EditorsBox e={e} series={series} />}
     </>
   );
 }
+
+/** 一次会・二次会…のつながり。depth 0 = 一次会（つながりの最初） */
+export function chainDepth(data: { events: EventRow[] }, e: EventRow) {
+  let d = 0, cur: EventRow | undefined = e;
+  while (cur?.parent_event_id && d < 20) { cur = data.events.find(x => x.id === cur!.parent_event_id); d += 1; }
+  return d;
+}
+function chainRoot(data: { events: EventRow[] }, e: EventRow) {
+  let cur = e, n = 0;
+  while (cur.parent_event_id && n < 20) { const p = data.events.find(x => x.id === cur.parent_event_id); if (!p) break; cur = p; n += 1; }
+  return cur;
+}
+const KANJI = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+export function partName(depth: number) { return `${KANJI[Math.min(depth, 9)]}次会`; }
 
 /** 二次会の開始：一次会の終わり（なければ開始の2時間後、時刻なしなら21:00） */
 function secondStart(e: EventRow) { return e.end_time ? hm(e.end_time) : e.start_time ? addHours(hm(e.start_time), 2) : '21:00'; }
@@ -293,7 +309,7 @@ export function EventForm({ circleId, edit, date, card, parent }: { circleId: st
   const c = data.circles.find(x => x.id === circleId)!;
   const [f, setF] = useState({
     type: edit?.type || parent?.type || 'event',
-    title: edit?.title || (parent ? `${parent.title}（二次会）`.slice(0, 40) : card ? `推し映画「${card.title}」`.slice(0, 40) : ''),
+    title: edit?.title || (parent ? `${chainRoot(data, parent).title.replace(/（[一二三四五六七八九十]次会）$/, '')}（${partName(chainDepth(data, parent) + 1)}）`.slice(0, 40) : card ? `推し映画「${card.title}」`.slice(0, 40) : ''),
     date: edit?.date || parent?.date || date || off(0),
     start: edit ? hm(edit.start_time) : parent ? secondStart(parent) : '19:00',
     end: edit ? hm(edit.end_time) : parent ? addHours(secondStart(parent), 2) : '21:00',
@@ -412,12 +428,12 @@ export function EventForm({ circleId, edit, date, card, parent }: { circleId: st
     jump(dates[0] || f.date);
     close();
     await reload();
-    toast(edit ? '予定を保存しました' : parent ? (aud.all ? '二次会を作りました' : '二次会を作りました。見せる相手の人に通知を送りました') : rep ? `${dates.length}回分の予定を作成しました` : '予定を作成しました');
+    toast(edit ? '予定を保存しました' : parent ? (aud.all ? `${partName(chainDepth(data, parent) + 1)}を作りました` : `${partName(chainDepth(data, parent) + 1)}を作りました。見せる相手の人に通知を送りました`) : rep ? `${dates.length}回分の予定を作成しました` : '予定を作成しました');
   }
 
   return (
     <form onSubmit={submit} className="evform">
-      <div className="mh"><h2>{edit ? '予定を編集' : parent ? '二次会を作る' : card ? '上映会を作る' : '予定を作る'}</h2><span className="muted">{parent ? `「${parent.title}」の二次会です。出欠は一次会とは別に答えてもらいます。ふつうの予定と同じように、Discordにもお知らせが流れます` : `${c.name}のカレンダーに追加されます`}{!parent && card && `。推しカード「${card.title}」と結びつき、カードは「上映予定」に移ります`}</span></div>
+      <div className="mh"><h2>{edit ? '予定を編集' : parent ? `${partName(chainDepth(data, parent) + 1)}を作る` : card ? '上映会を作る' : '予定を作る'}</h2><span className="muted">{parent ? `「${parent.title}」のつづき（${partName(chainDepth(data, parent) + 1)}）です。出欠は${partName(chainDepth(data, parent))}とは別に答えてもらいます。ふつうの予定と同じように、Discordにもお知らせが流れます` : `${c.name}のカレンダーに追加されます`}{!parent && card && `。推しカード「${card.title}」と結びつき、カードは「上映予定」に移ります`}</span></div>
       <div className="fsec">
         <label className="fl" htmlFor="f-title">✏️ タイトル</label>
         <input type="text" id="f-title" required maxLength={40} autoFocus value={f.title} onChange={e => set('title')(e.target.value)} placeholder="例：ゲームの集まり" />

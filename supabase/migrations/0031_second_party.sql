@@ -1,9 +1,11 @@
 -- 0031：二次会
--- ・予定の詳細の「＋ 二次会を作る」で、一次会につながった予定（二次会）を作れるようにする
+-- ・予定の詳細の「＋ 二次会を作る」で、一次会につながった予定（二次会）を作れるようにする。三次会・四次会…と続けてつなげられる
 -- ・二次会も、はじめは一次会と同じ相手に見せ、ふつうの予定と同じようにDiscordにお知らせが流れる
+-- ・一次会（つながりの元）を消すと、二次会・三次会…もまとめて消える
 -- ・一部の人だけに見せる二次会にしたときは、Discordに流れない代わりに、その人たちにプッシュ通知で知らせる
 
-alter table public.events add column if not exists parent_event_id uuid references public.events(id) on delete set null;
+-- 一次会を消すと、つながっている二次会・三次会…もまとめて消える（二次会を消すと、三次会以降が消える）
+alter table public.events add column if not exists parent_event_id uuid references public.events(id) on delete cascade;
 create index if not exists events_parent on public.events (parent_event_id) where parent_event_id is not null;
 
 -- 予定が見える人（作った本人以外）に「新しい予定」をプッシュ通知で知らせる
@@ -19,7 +21,7 @@ begin
   select * into ev from events where id = p_event;
   if ev.id is null or not can_manage_event(p_event) then raise exception 'この予定のお知らせは送れません'; end if;
   if ev.parent_event_id is not null then select * into parent from events where id = ev.parent_event_id; end if;
-  t := case when parent.id is not null then '🍻 二次会のお知らせ（' || parent.title || '）' else '📅 新しい予定' end;
+  t := case when parent.id is not null then '🍻 「' || parent.title || '」のつづきのお知らせ' else '📅 新しい予定' end;
 
   insert into push_queue (user_id, title, body, url, dedupe_key)
   select m.user_id, t,
