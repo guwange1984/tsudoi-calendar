@@ -347,6 +347,9 @@ export function EventForm({ circleId, edit, date, card, parent }: { circleId: st
   const [chans, setChans] = useState<{ id: string; name: string }[] | null>(null);
   const [everyone, setEveryone] = useState(false);
   const [pickCh, setPickCh] = useState<string[]>([]);
+  // 予定を作るときに、二次会も一緒に作る（開始時刻を選ぶ。空なら一次会の終わり）
+  const [withSecond, setWithSecond] = useState(false);
+  const [secondAt, setSecondAt] = useState('');
   useEffect(() => {
     if (edit) return;
     supabase().rpc('circle_channel_list', { p_circle: circleId }).then(({ data: d, error }) => setChans(error ? null : ((d as { id: string; name: string }[]) || [])));
@@ -430,6 +433,21 @@ export function EventForm({ circleId, edit, date, card, parent }: { circleId: st
       const ins = await sb.from('events').insert(rows).select('id');
       error = ins.error;
       if (!error && !aud.all) error = await saveAudience('event', (ins.data || []).map((r: { id: string }) => r.id), aud);
+      // 二次会も一緒に作る
+      const mainId = ((ins.data || []) as { id: string }[])[0]?.id;
+      if (!error && withSecond && !rep && mainId) {
+        const s2 = secondAt || f.end || (start ? addHours(start, 2) : '21:00');
+        const e2 = addHours(s2, 2);
+        const second = {
+          ...row, title: `${f.title.trim()}（二次会）`.slice(0, 40), start_time: s2, end_time: e2 > s2 ? e2 : null, description: '',
+          capacity: null, fee_type: 'none', fee_amount: 0, slot: slotFor(s2, e2 > s2 ? e2 : null), icon: '🍻',
+          circle_id: circleId, created_by: data.meId, date: f.date, rsvp_by: f.rsvpBy || null, series_id: null, series_index: 0, repeat_label: '', parent_event_id: mainId,
+        } as Record<string, unknown>;
+        delete second.notify_everyone; delete second.notify_channels; delete second.fee_expect; delete second.movie_card_id;
+        const ins2 = await sb.from('events').insert(second).select('id');
+        error = ins2.error;
+        if (!error && !aud.all) error = await saveAudience('event', ((ins2.data || []) as { id: string }[]).map(r => r.id), aud);
+      }
       // 二次会を一部の人だけに見せるときは、Discordに流れないので、その人たちにプッシュ通知で知らせる
       if (!error && parent && !aud.all) for (const r of (ins.data || []) as { id: string }[]) await supabase().rpc('notify_event_people', { p_event: r.id });
     }
@@ -438,7 +456,7 @@ export function EventForm({ circleId, edit, date, card, parent }: { circleId: st
     jump(dates[0] || f.date);
     close();
     await reload();
-    toast(edit ? '予定を保存しました' : parent ? (aud.all ? `${partName(chainDepth(data, parent) + 1)}を作りました` : `${partName(chainDepth(data, parent) + 1)}を作りました。見せる相手の人に通知を送りました`) : rep ? `${dates.length}回分の予定を作成しました` : '予定を作成しました');
+    toast(edit ? '予定を保存しました' : withSecond && !rep ? '予定と二次会を作りました' : parent ? (aud.all ? `${partName(chainDepth(data, parent) + 1)}を作りました` : `${partName(chainDepth(data, parent) + 1)}を作りました。見せる相手の人に通知を送りました`) : rep ? `${dates.length}回分の予定を作成しました` : '予定を作成しました');
   }
 
   return (
@@ -480,6 +498,18 @@ export function EventForm({ circleId, edit, date, card, parent }: { circleId: st
           {TIME_CHIPS.map(t => <button key={t.l} type="button" className={`chip2 sm ${f.start === t.s && f.end === t.e ? 'on' : ''}`} onClick={() => setF(x => ({ ...x, start: t.s, end: t.e }))}>{t.l}</button>)}
         </div>
         {cl.length > 0 && <div className="warn">⚠ {clashText(cl)}と時間が重なっています。このまま保存することもできます。</div>}
+        {!edit && !parent && (
+          <div className="with-second">
+            <label className="check"><input type="checkbox" checked={withSecond} onChange={x => setWithSecond(x.target.checked)} disabled={!!rep} />🍻 二次会も聞く</label>
+            {withSecond && !rep && (
+              <div className="ws-row">
+                <TimeSelect id="f-second" label="二次会の開始" value={secondAt || (f.end || (f.start ? addHours(f.start, 2) : '21:00'))} onChange={v => setSecondAt(v)} empty="（一次会の終わり）" />
+                <small className="muted">「{(f.title.trim() || 'この予定')}（二次会）」も一緒に作ります。出欠は別に答えてもらいます</small>
+              </div>
+            )}
+            {rep && <small className="muted">繰り返しの予定では使えません。作ったあと、予定の詳細の「＋ 二次会を作る」から作れます</small>}
+          </div>
+        )}
       </div>
       <div className="fsec">
         <label className="fl" htmlFor="f-place">📍 場所</label>
