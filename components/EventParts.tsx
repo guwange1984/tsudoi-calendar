@@ -500,7 +500,7 @@ export function EventForm({ circleId, edit, date, card, parent }: { circleId: st
         {cl.length > 0 && <div className="warn">⚠ {clashText(cl)}と時間が重なっています。このまま保存することもできます。</div>}
         {!edit && !parent && (
           <div className="with-second">
-            <label className="check"><input type="checkbox" checked={withSecond} onChange={x => setWithSecond(x.target.checked)} disabled={!!rep} />🍻 二次会も聞く</label>
+            <label className="check"><input type="checkbox" checked={withSecond} onChange={x => setWithSecond(x.target.checked)} disabled={!!rep} />🍻 二次会も開く</label>
             {withSecond && !rep && (
               <div className="ws-row">
                 <TimeSelect id="f-second" label="二次会の開始" value={secondAt || (f.end || (f.start ? addHours(f.start, 2) : '21:00'))} onChange={v => setSecondAt(v)} empty="（一次会の終わり）" />

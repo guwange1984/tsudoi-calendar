@@ -1159,3 +1159,6 @@ table.matrix th:first-child,table.matrix td:first-child{white-space:normal;overf
 .with-second{display:grid;gap:6px;border-top:1px dashed var(--line);padding-top:10px;margin-top:4px}
 .with-second .ws-row{display:grid;gap:4px}
 .with-second small{font-size:12px}
+/* 「二次会も開く」は薄くせず、はっきり出す */
+.with-second .check{color:var(--fg);font-weight:700;font-size:15px}
+.with-second small{color:var(--muted)}
