@@ -350,6 +350,7 @@ export function EventForm({ circleId, edit, date, card, parent }: { circleId: st
   // 予定を作るときに、二次会も一緒に作る（開始時刻を選ぶ。空なら一次会の終わり）
   const [withSecond, setWithSecond] = useState(false);
   const [secondAt, setSecondAt] = useState('');
+  const [secondLen, setSecondLen] = useState('120'); // 分。'' = 終わりを決めない
   useEffect(() => {
     if (edit) return;
     supabase().rpc('circle_channel_list', { p_circle: circleId }).then(({ data: d, error }) => setChans(error ? null : ((d as { id: string; name: string }[]) || [])));
@@ -437,10 +438,10 @@ export function EventForm({ circleId, edit, date, card, parent }: { circleId: st
       const mainId = ((ins.data || []) as { id: string }[])[0]?.id;
       if (!error && withSecond && !rep && mainId) {
         const s2 = secondAt || f.end || (start ? addHours(start, 2) : '21:00');
-        const e2 = addHours(s2, 2);
+        const e2 = secondLen ? addHours(s2, parseInt(secondLen, 10) / 60) : '';
         const second = {
-          ...row, title: `${f.title.trim()}（二次会）`.slice(0, 40), start_time: s2, end_time: e2 > s2 ? e2 : null, description: '',
-          capacity: null, fee_type: 'none', fee_amount: 0, slot: slotFor(s2, e2 > s2 ? e2 : null), icon: '🍻',
+          ...row, title: `${f.title.trim()}（二次会）`.slice(0, 40), start_time: s2, end_time: e2 && e2 > s2 ? e2 : null, description: '',
+          capacity: null, fee_type: 'none', fee_amount: 0, slot: slotFor(s2, e2 && e2 > s2 ? e2 : null), icon: '🍻',
           circle_id: circleId, created_by: data.meId, date: f.date, rsvp_by: f.rsvpBy || null, series_id: null, series_index: 0, repeat_label: '', parent_event_id: mainId,
         } as Record<string, unknown>;
         delete second.notify_everyone; delete second.notify_channels; delete second.fee_expect; delete second.movie_card_id;
@@ -503,7 +504,16 @@ export function EventForm({ circleId, edit, date, card, parent }: { circleId: st
             <label className="check"><input type="checkbox" checked={withSecond} onChange={x => setWithSecond(x.target.checked)} disabled={!!rep} />🍻 二次会も開く</label>
             {withSecond && !rep && (
               <div className="ws-row">
-                <TimeSelect id="f-second" label="二次会の開始" value={secondAt || (f.end || (f.start ? addHours(f.start, 2) : '21:00'))} onChange={v => setSecondAt(v)} empty="（一次会の終わり）" />
+                <div className="g2">
+                  <TimeSelect id="f-second" label="二次会の開始" value={secondAt || (f.end || (f.start ? addHours(f.start, 2) : '21:00'))} onChange={v => setSecondAt(v)} empty="（一次会の終わり）" />
+                  <label>長さ
+                    <select id="f-second-len" value={secondLen} onChange={x => setSecondLen(x.target.value)}>
+                      {[30, 60, 90, 120, 150, 180, 210, 240, 300, 360].map(m => <option key={m} value={m}>{m < 60 ? `${m}分` : `${Math.floor(m / 60)}時間${m % 60 ? '30分' : ''}`}</option>)}
+                      <option value="">決めない</option>
+                    </select>
+                  </label>
+                </div>
+                {(() => { const s2 = secondAt || f.end || (f.start ? addHours(f.start, 2) : '21:00'); return <small className="ws-time">二次会：{s2}{secondLen ? `〜${addHours(s2, parseInt(secondLen, 10) / 60)}` : '〜'}</small>; })()}
                 <small className="muted">「{(f.title.trim() || 'この予定')}（二次会）」も一緒に作ります。出欠は別に答えてもらいます</small>
               </div>
             )}
