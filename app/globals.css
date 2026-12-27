@@ -1166,3 +1166,23 @@ table.matrix th:first-child,table.matrix td:first-child{white-space:normal;overf
 .ev-missing{display:grid;gap:8px}
 .ev-missing h2{margin:0;font-size:18px}
 .ev-missing p{margin:0;line-height:1.8}
+
+/* 一次会・二次会の参加くらべ */
+.chain-cmp{display:grid;gap:10px;border:1.5px solid var(--line);border-radius:14px;padding:12px 14px}
+.chain-cmp h3{margin:0;font-size:15px}
+.cc-sum{display:grid;gap:8px}
+.cc-diff{display:grid;gap:4px;font-size:13.5px}
+.cc-diff>div{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:baseline}
+.cc-diff span{overflow-wrap:anywhere}
+.cc-tag{font-size:12px;border-radius:99px;padding:1px 9px;white-space:nowrap}
+.cc-tag.join{background:var(--yes-soft);color:var(--yes)}
+.cc-tag.leave{background:var(--maybe-soft);color:var(--maybe)}
+.cc-tag.both{background:var(--surface-2);color:var(--fg)}
+.cc-table{border-collapse:collapse;width:100%;font-size:13.5px}
+.cc-table th,.cc-table td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:center;white-space:nowrap}
+.cc-table th:first-child,.cc-table td:first-child{text-align:left;white-space:normal;overflow-wrap:anywhere;max-width:8em}
+.cc-table th small{display:block;font-weight:400;color:var(--muted);font-size:11px}
+.cc-table th.cur,.cc-table td.cur{background:var(--accent-soft)}
+.cc-table td.v-yes{color:var(--yes);font-weight:700}
+.cc-table td.v-maybe{color:var(--maybe);font-weight:700}
+.cc-table td.v-no{color:var(--no)}

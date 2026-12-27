@@ -178,6 +178,7 @@ export function EventModal({ id }: { id: string }) {
         {e.capacity && <p className="muted" style={{ fontSize: 13, margin: 0 }}>参加の人が取り消すと、キャンセル待ちの1番目の人が自動で参加に繰り上がり、Discordにお知らせが流れます。</p>}
       </section>
 
+      <ChainCompare e={e} />
       {e.fee_type !== 'none' && (
         <section className="sec"><h3>会費</h3>
           <div className="fee">
@@ -270,6 +271,65 @@ function chainRoot(data: { events: EventRow[] }, e: EventRow) {
   while (cur.parent_event_id && n < 20) { const p = data.events.find(x => x.id === cur.parent_event_id); if (!p) break; cur = p; n += 1; }
   return cur;
 }
+/** 一次会・二次会…の出欠を並べて見比べる（「二次会から参加」「一次会だけ」がひと目でわかる） */
+function ChainCompare({ e }: { e: EventRow }) {
+  const { data, open } = useApp();
+  const root = chainRoot(data, e);
+  // つながりの会を、何次会かの順に並べる（同じ段に複数あれば時間順）
+  const parts: EventRow[] = [];
+  let level: EventRow[] = [root];
+  for (let d = 0; level.length && d < 10; d++) {
+    parts.push(...[...level].sort((a, b) => (a.start_time || '').localeCompare(b.start_time || '')));
+    const ids = new Set(level.map(x => x.id));
+    level = data.events.filter(x => x.parent_event_id && ids.has(x.parent_event_id));
+  }
+  if (parts.length < 2) return null;
+  const st = (eid: string, u: string) => responsesOf(data, eid).find(r => r.user_id === u)?.status;
+  const people = [...new Set(parts.flatMap(p => responsesOf(data, p.id).filter(r => r.status === 'yes' || r.status === 'maybe' || r.status === 'wait').map(r => r.user_id)))]
+    .sort((a, b) => {
+      const ka = parts.findIndex(p => st(p.id, a) === 'yes'), kb = parts.findIndex(p => st(p.id, b) === 'yes');
+      return (ka < 0 ? 99 : ka) - (kb < 0 ? 99 : kb) || nameOf(data, a).localeCompare(nameOf(data, b), 'ja');
+    });
+  const label = (p: EventRow) => partName(chainDepth(data, p));
+  const first = (n: string) => n.split(/[\s　]/)[0];
+  // となりの会どうしの差分
+  const diffs = parts.slice(1).map((p, i) => {
+    const prev = parts[i];
+    const yesP = new Set(responsesOf(data, prev.id).filter(r => r.status === 'yes').map(r => r.user_id));
+    const yesC = new Set(responsesOf(data, p.id).filter(r => r.status === 'yes').map(r => r.user_id));
+    return { prev, cur: p, join: [...yesC].filter(u => !yesP.has(u)), leave: [...yesP].filter(u => !yesC.has(u)), both: [...yesC].filter(u => yesP.has(u)) };
+  });
+  const MARK: Record<string, string> = { yes: '○', maybe: '△', no: '×', wait: '待' };
+  return (
+    <section className="chain-cmp">
+      <h3>🍻 一次会・二次会の参加くらべ</h3>
+      <div className="cc-sum">
+        {diffs.map(d => (
+          <div key={d.cur.id} className="cc-diff">
+            <div><b className="cc-tag join">{label(d.cur)}から参加 {d.join.length}人</b><span>{d.join.map(u => first(nameOf(data, u))).join('、') || '—'}</span></div>
+            <div><b className="cc-tag leave">{label(d.prev)}だけ {d.leave.length}人</b><span>{d.leave.map(u => first(nameOf(data, u))).join('、') || '—'}</span></div>
+            <div><b className="cc-tag both">両方 {d.both.length}人</b><span>{d.both.map(u => first(nameOf(data, u))).join('、') || '—'}</span></div>
+          </div>
+        ))}
+      </div>
+      <div className="tw">
+        <table className="cc-table">
+          <thead><tr><th>名前</th>{parts.map(p => (
+            <th key={p.id} className={p.id === e.id ? 'cur' : ''}>
+              <button type="button" className="linkish" onClick={() => p.id !== e.id && open(<EventModal id={p.id} />)}>{label(p)}</button>
+              <small>○{responsesOf(data, p.id).filter(r => r.status === 'yes').length}</small>
+            </th>
+          ))}</tr></thead>
+          <tbody>{people.map(u => (
+            <tr key={u}><td>{nameOf(data, u)}</td>{parts.map(p => { const v = st(p.id, u); return <td key={p.id} className={`v-${v || 'none'} ${p.id === e.id ? 'cur' : ''}`}>{v ? MARK[v] : ''}</td>; })}</tr>
+          ))}</tbody>
+        </table>
+      </div>
+      <p className="muted" style={{ margin: 0, fontSize: 12 }}>○ 参加・△ 未定・× 参加しない・空欄 まだ答えていない。「から参加」「だけ」は「参加」と答えた人で数えています。</p>
+    </section>
+  );
+}
+
 const KANJI = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
 export function partName(depth: number) { return `${KANJI[Math.min(depth, 9)]}次会`; }
 
