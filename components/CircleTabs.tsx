@@ -53,7 +53,7 @@ export function MembersTab({ circle }: { circle: Circle }) {
 
   return (
     <div className="settings-stack">
-        {role === 'guest' && <div className="note" style={{ margin: 0 }}>あなたは<b>ゲスト</b>として参加しています。見えるのは、あなたのグループ向けの予定・「都合を聞く」だけです。</div>}
+        {role === 'guest' && <div className="note" style={{ margin: 0 }}>あなたは<b>ゲスト</b>として参加しています。見えるのは、招待された予定と、あなたのグループ向けの予定・「都合を聞く」だけです。</div>}
         {role !== 'guest' && <section className="panel">
           <h2>👤＋ メンバーを招待する</h2>
           {role === 'admin' && secret ? (

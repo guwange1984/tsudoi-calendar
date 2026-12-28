@@ -364,7 +364,7 @@ function CircleView({ circle, ui, setUi, move, onCreate }: ViewProps & { circle:
           </select>
         </label>
         <div className="cmeta-row">
-          <p className="muted cmeta">{role === 'guest' ? 'あなたはゲストです（グループ向けの予定だけが見えます）' : <>メンバー{data.members.filter(m => m.circle_id === circle.id && m.role !== 'guest').length}人{data.members.some(m => m.circle_id === circle.id && m.role === 'guest') ? `・ゲスト${data.members.filter(m => m.circle_id === circle.id && m.role === 'guest').length}人` : ''}・あなたは{role === 'admin' ? '管理者' : 'メンバー'}です</>}</p>
+          <p className="muted cmeta">{role === 'guest' ? 'あなたはゲストです（招待された予定・グループ向けの予定だけが見えます）' : <>メンバー{data.members.filter(m => m.circle_id === circle.id && m.role !== 'guest').length}人{data.members.some(m => m.circle_id === circle.id && m.role === 'guest') ? `・ゲスト${data.members.filter(m => m.circle_id === circle.id && m.role === 'guest').length}人` : ''}・あなたは{role === 'admin' ? '管理者' : 'メンバー'}です</>}</p>
           <button className="btn sm ghost" onClick={() => setUi(u => ({ ...u, view: 'settings', tab: 'mem' }))}>⚙ {role === 'admin' ? 'サークルの設定' : role === 'guest' ? 'メンバー' : 'メンバー・招待'}</button>
         </div>
         <div className="cc-actions">

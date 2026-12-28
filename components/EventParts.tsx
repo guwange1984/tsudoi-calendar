@@ -239,8 +239,59 @@ export function EventModal({ id }: { id: string }) {
           <button type="button" className="btn" onClick={() => open(<EventForm circleId={e.circle_id} parent={e} />)}>＋ {next}を作る</button>
         </div>
       ); })()}
+      {mgr && (
+        <div className="sp-box">
+          <div><b>🔗 ゲストを招待</b><small>サークルの外の人を、この予定{data.events.some(x => x.parent_event_id === e.id) ? '（とつづきの会）' : ''}だけに呼べます</small></div>
+          <button type="button" className="btn" onClick={() => open(<EventInvite e={e} />)}>この予定にゲストを招待</button>
+        </div>
+      )}
       {mgr && <EditorsBox e={e} series={series} />}
     </>
+  );
+}
+
+/** 予定ごとのゲスト招待リンク（作った人・管理者・編集できる人） */
+function EventInvite({ e }: { e: EventRow }) {
+  const { data, toast } = useApp();
+  const c = data.circles.find(x => x.id === e.circle_id);
+  const [code, setCode] = useState<string | null>(null);
+  const [err, setErr] = useState('');
+  async function load(regen = false) {
+    const { data: v, error } = await supabase().rpc('event_invite_code', { p_event: e.id, p_regen: regen });
+    if (error) return setErr(/event_invite_code|schema cache|Could not find/i.test(error.message) ? 'この機能は、データベースの更新（supabase/migrations/0034_event_guests.sql）のあとで使えます。' : errMsg(error));
+    setCode(v as string);
+    if (regen) toast('新しい招待リンクを作りました。前のリンクは使えなくなりました');
+  }
+  useEffect(() => { load(); }, [e.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const link = code ? `${typeof window !== 'undefined' ? window.location.origin : ''}/e/${code}` : '';
+  const kids = data.events.filter(x => x.parent_event_id === e.id).length;
+  const guests = (data.eventGuests || []).filter(g => g.event_id === e.id).map(g => g.user_id).filter(u => roleIn(data, e.circle_id, u) === 'guest');
+  const msg = `📅「${e.title}」（${fmt(e.date)} ${e.start_time ? tm(e.start_time, e.end_time) : '時間未定'}）に招待します！\n下のリンクを押して、Discordでログインするだけで参加できます（この予定${kids ? 'と二次会など' : ''}だけが見えます）。\n${link}`;
+  return (
+    <div className="sheet">
+      <div className="mh"><h2>この予定にゲストを招待</h2><span className="muted">{e.title}・{c?.name}</span></div>
+      <div className="note" style={{ fontSize: 14 }}>
+        このリンクから入った人は<b>ゲスト</b>になります。
+        <ul style={{ margin: '6px 0 0', paddingLeft: '1.2em' }}>
+          <li>見えるのは、この予定{kids ? 'と、つながっている二次会・三次会…' : ''}だけ（あとから作った二次会にも入れます）</li>
+          <li>出欠を答えたり、この予定のチャットに書き込んだりできます</li>
+          <li>サークルのほかの予定や、予定を作ることはできません</li>
+        </ul>
+      </div>
+      {err && <div className="warn">{err}</div>}
+      {code ? (
+        <>
+          <div className="dmsg"><div className="dt" style={{ whiteSpace: 'pre-wrap' }}>{msg}</div></div>
+          <div className="row">
+            <button className="btn primary" onClick={() => copyText(msg, toast, '案内文をコピーしました。誘いたい人に送ってください')}>案内文をコピー</button>
+            <button className="btn" onClick={() => copyText(link, toast, '招待リンクをコピーしました')}>リンクだけコピー</button>
+          </div>
+          <ArmButton className="btn sm ghost" armedLabel="もう一度押すと作り直す" onConfirm={() => load(true)}>リンクを作り直す（前のリンクは使えなくなります）</ArmButton>
+        </>
+      ) : !err && <p className="muted">リンクを作っています…</p>}
+      {guests.length > 0 && <p className="muted" style={{ margin: 0, fontSize: 13 }}>この予定のゲスト：{guests.map(u => nameOf(data, u)).join('、')}</p>}
+      <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>すでにサークルのメンバーの人がこのリンクを押すと、メンバーのまま予定が開きます。</p>
+    </div>
   );
 }
 

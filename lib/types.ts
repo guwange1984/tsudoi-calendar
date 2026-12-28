@@ -163,6 +163,8 @@ export type Data = {
   themeVotes: ThemeVote[];
   /** 予定ごとの「編集できる人」（0028 より前は空） */
   eventEditors: { event_id: string; user_id: string }[];
+  /** 予定ごとのゲスト（0034 より前は空） */
+  eventGuests?: { event_id: string; user_id: string }[];
 };
 
 export type MovieCard = {
