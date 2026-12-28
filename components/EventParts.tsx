@@ -348,7 +348,10 @@ function ChainCompare({ e }: { e: EventRow }) {
     const prev = parts[i];
     const yesP = new Set(responsesOf(data, prev.id).filter(r => r.status === 'yes').map(r => r.user_id));
     const yesC = new Set(responsesOf(data, p.id).filter(r => r.status === 'yes').map(r => r.user_id));
-    return { prev, cur: p, join: [...yesC].filter(u => !yesP.has(u)), leave: [...yesP].filter(u => !yesC.has(u)), both: [...yesC].filter(u => yesP.has(u)) };
+    // 前の会は「参加」で、次の会は「参加しない」＝だけ。次の会が未定・キャンセル待ち・まだ答えていない人は分ける
+    const leave = [...yesP].filter(u => st(p.id, u) === 'no');
+    const undecided = [...yesP].filter(u => !yesC.has(u) && st(p.id, u) !== 'no');
+    return { prev, cur: p, join: [...yesC].filter(u => !yesP.has(u)), leave, undecided, both: [...yesC].filter(u => yesP.has(u)) };
   });
   const MARK: Record<string, string> = { yes: '○', maybe: '△', no: '×', wait: '待' };
   return (
@@ -360,6 +363,7 @@ function ChainCompare({ e }: { e: EventRow }) {
             <div><b className="cc-tag join">{label(d.cur)}から参加 {d.join.length}人</b><span>{d.join.map(u => first(nameOf(data, u))).join('、') || '—'}</span></div>
             <div><b className="cc-tag leave">{label(d.prev)}だけ {d.leave.length}人</b><span>{d.leave.map(u => first(nameOf(data, u))).join('、') || '—'}</span></div>
             <div><b className="cc-tag both">両方 {d.both.length}人</b><span>{d.both.map(u => first(nameOf(data, u))).join('、') || '—'}</span></div>
+            {d.undecided.length > 0 && <div><b className="cc-tag undecided">{label(d.cur)}は未定・まだ {d.undecided.length}人</b><span>{d.undecided.map(u => `${first(nameOf(data, u))}${st(d.cur.id, u) === 'maybe' ? '（未定）' : st(d.cur.id, u) === 'wait' ? '（待ち）' : '（まだ）'}`).join('、')}</span></div>}
           </div>
         ))}
       </div>
@@ -376,7 +380,7 @@ function ChainCompare({ e }: { e: EventRow }) {
           ))}</tbody>
         </table>
       </div>
-      <p className="muted" style={{ margin: 0, fontSize: 12 }}>○ 参加・△ 未定・× 参加しない・空欄 まだ答えていない。「から参加」「だけ」は「参加」と答えた人で数えています。</p>
+      <p className="muted" style={{ margin: 0, fontSize: 12 }}>○ 参加・△ 未定・× 参加しない・空欄 まだ答えていない。「から参加」「両方」は「参加」と答えた人、「だけ」は次の会に「参加しない」と答えた人で数えています。</p>
     </section>
   );
 }

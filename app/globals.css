@@ -1186,3 +1186,4 @@ table.matrix th:first-child,table.matrix td:first-child{white-space:normal;overf
 .cc-table td.v-yes{color:var(--yes);font-weight:700}
 .cc-table td.v-maybe{color:var(--maybe);font-weight:700}
 .cc-table td.v-no{color:var(--no)}
+.cc-tag.undecided{background:transparent;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
