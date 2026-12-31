@@ -1187,3 +1187,7 @@ table.matrix th:first-child,table.matrix td:first-child{white-space:normal;overf
 .cc-table td.v-maybe{color:var(--maybe);font-weight:700}
 .cc-table td.v-no{color:var(--no)}
 .cc-tag.undecided{background:transparent;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
+
+/* 変更・削除をDiscordでお知らせ（0035） */
+.check.notify-change{color:var(--fg);font-size:13px;margin-top:6px}
+.mf .check.notify-change{flex-basis:100%;justify-content:flex-end}

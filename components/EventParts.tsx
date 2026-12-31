@@ -27,6 +27,7 @@ export function EventModal({ id }: { id: string }) {
   const e = data.events.find(x => x.id === id);
   const [extra, setExtra] = useState<Extra>({ reactions: [], comments: [], payments: [] });
   const [busy, setBusy] = useState(false);
+  const [notifyDel, setNotifyDel] = useState(false);
 
   async function loadExtra() {
     const sb = supabase();
@@ -91,6 +92,16 @@ export function EventModal({ id }: { id: string }) {
   }
   async function del(all: boolean) {
     const sb = supabase();
+    // 削除をDiscordにお知らせするときは、お知らせと削除を一度に行う（つづきの会も一緒に消える）
+    if (notifyDel && e!.audience_all) {
+      const r = await sb.rpc('notify_event_change', { p_event: id, p_kind: 'delete', p_all: all && !!e!.series_id });
+      if (r.error) return toast(/notify_event_change|schema cache|Could not find/i.test(r.error.message) ? '削除のお知らせは、データベースの更新（0035）のあとで使えます。チェックを外すと、お知らせなしで削除できます' : errMsg(r.error));
+      void emptyChatTrash();
+      close();
+      await reload();
+      toast(`${all ? '以降の繰り返しを' : '予定を'}削除しました。Discordにお知らせします（5分以内に流れます）`);
+      return;
+    }
     // つづきの会（二次会・三次会…）を先に消す（データベースの決まりが「まとめて消える」になっていなくても消えるように）
     const roots = all && e!.series_id ? data.events.filter(x => x.series_id === e!.series_id && x.date >= e!.date).map(x => x.id) : [id];
     const desc: string[] = [];
@@ -231,6 +242,7 @@ export function EventModal({ id }: { id: string }) {
             <ArmButton armedLabel={kids > 0 ? `もう一度押すと削除（つづきの${kids}件も消えます）` : 'もう一度押すと削除'} onConfirm={() => del(false)}>{series > 1 ? 'この回を削除' : '削除'}</ArmButton>
             {series > 1 && <ArmButton onConfirm={() => del(true)}>以降{series}回を削除</ArmButton>}
           </div>
+          {e.audience_all && <label className="check notify-change"><input type="checkbox" checked={notifyDel} onChange={x => setNotifyDel(x.target.checked)} />📣 削除をDiscordでお知らせする</label>}
         </div>
       )}
       {mgr && chainDepth(data, e) < 9 && (() => { const next = partName(chainDepth(data, e) + 1), cur = partName(chainDepth(data, e)); return (
@@ -480,6 +492,8 @@ export function EventForm({ circleId, edit, date, card, parent }: { circleId: st
   const [pickCh, setPickCh] = useState<string[]>([]);
   // 予定を作るときに、二次会も一緒に作る（開始時刻を選ぶ。空なら一次会の終わり）
   const [withSecond, setWithSecond] = useState(false);
+  // 予定を直したとき、Discordにお知らせするか（はじめはオフ）
+  const [notifyChange, setNotifyChange] = useState(false);
   const [secondAt, setSecondAt] = useState('');
   const [secondLen, setSecondLen] = useState('120'); // 分。'' = 終わりを決めない
   useEffect(() => {
@@ -583,12 +597,24 @@ export function EventForm({ circleId, edit, date, card, parent }: { circleId: st
       // 二次会を一部の人だけに見せるときは、Discordに流れないので、その人たちにプッシュ通知で知らせる
       if (!error && parent && !aud.all) for (const r of (ins.data || []) as { id: string }[]) await supabase().rpc('notify_event_people', { p_event: r.id });
     }
+    // 変更をDiscordにお知らせする（チェックしたときだけ）
+    let noticeErr = '';
+    if (!error && edit && notifyChange && aud.all) {
+      const ch: string[] = [];
+      if (f.title.trim() !== edit.title) ch.push('タイトル');
+      if (f.date !== edit.date) ch.push('日にち');
+      if ((start || '') !== (edit.start_time ? hm(edit.start_time) : '') || (end || '') !== (edit.end_time ? hm(edit.end_time) : '')) ch.push('時間');
+      if (f.place.trim() !== (edit.place || '')) ch.push('場所');
+      if (f.desc.trim() !== (edit.description || '')) ch.push('説明文');
+      const r = await sb.rpc('notify_event_change', { p_event: edit.id, p_kind: 'update', p_changes: ch.join('・') });
+      if (r.error) noticeErr = /notify_event_change|schema cache|Could not find/i.test(r.error.message) ? '（Discordへのお知らせは、データベースの更新 0035 のあとで使えます）' : `（Discordへのお知らせは送れませんでした：${errMsg(r.error)}）`;
+    }
     setSaving(false);
     if (error) return setErr(errMsg(error));
     jump(dates[0] || f.date);
     close();
     await reload();
-    toast(edit ? '予定を保存しました' : withSecond && !rep ? '予定と二次会を作りました' : parent ? (aud.all ? `${partName(chainDepth(data, parent) + 1)}を作りました` : `${partName(chainDepth(data, parent) + 1)}を作りました。見せる相手の人に通知を送りました`) : rep ? `${dates.length}回分の予定を作成しました` : '予定を作成しました');
+    toast(edit ? (notifyChange && aud.all ? `予定を保存しました${noticeErr || '。Discordにお知らせします（5分以内に流れます）'}` : '予定を保存しました') : withSecond && !rep ? '予定と二次会を作りました' : parent ? (aud.all ? `${partName(chainDepth(data, parent) + 1)}を作りました` : `${partName(chainDepth(data, parent) + 1)}を作りました。見せる相手の人に通知を送りました`) : rep ? `${dates.length}回分の予定を作成しました` : '予定を作成しました');
   }
 
   return (
@@ -745,6 +771,9 @@ export function EventForm({ circleId, edit, date, card, parent }: { circleId: st
           <p className="muted" style={{ margin: 0, fontSize: 12 }}>定員を超えて「参加」を押した人は、自動でキャンセル待ちになります。</p>
         </div>
       </details>
+      {edit && aud.all && (
+        <label className="check notify-change"><input type="checkbox" checked={notifyChange} onChange={x => setNotifyChange(x.target.checked)} />📣 変更をDiscordでお知らせする</label>
+      )}
       {laterInSeries > 0 && (
         <label className="check"><input type="checkbox" checked={f.syncSeries} onChange={e => set('syncSeries')(e.target.checked)} />このあとの繰り返し（{laterInSeries}回）にも同じ変更を反映する（日付と締め切り以外）</label>
       )}
